@@ -29,6 +29,24 @@ void main() {
     expect(k("G-DRAGON - 'POWER' MV REACTION"), TrackVersionKind.cover);
   });
 
+  test('방송사 채널 업로드는 라이브', () {
+    expect(
+      k('[STAR ZOOM IN] IU - Good Day', 'Mnet K-POP'),
+      TrackVersionKind.live,
+    );
+    expect(k('아이유 - 좋은 날', 'KBS Kpop'), TrackVersionKind.live);
+    expect(k('IU (아이유) _ Good Day _ MV', '1theK (원더케이)'), TrackVersionKind.mv);
+  });
+
+  test('음악방송 무대는 라이브', () {
+    expect(k('[뮤뱅] 아이유 - 좋은날 20120831'), TrackVersionKind.live);
+    expect(
+      k('【TVPP】IU - Good Day @ Comeback Stage, Show Music Core'),
+      TrackVersionKind.live,
+    );
+    expect(k('아이유 - 좋은 날 [유희열의 스케치북]'), TrackVersionKind.live);
+  });
+
   test('라이브·커버는 스튜디오 타임라인 공유 불가', () {
     expect(TrackVersionKind.live.canShareStudioTimeline, isFalse);
     expect(TrackVersionKind.cover.canShareStudioTimeline, isFalse);

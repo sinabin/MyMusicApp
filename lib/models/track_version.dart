@@ -37,7 +37,8 @@ enum TrackVersionKind {
 
   static final _live = RegExp(
     r'\b(live|concert|fancam|stage|performance|festival|inkigayo|music bank|mcountdown)\b'
-    r'|직캠|무대|콘서트|라이브|공연|축하공연|방송|음악중심|뮤직뱅크|인기가요|엠카',
+    r'|직캠|무대|콘서트|라이브|공연|축하공연|방송|음악중심|뮤직뱅크|인기가요|엠카'
+    r'|뮤뱅|음중|쇼챔|더쇼|음방|컴백|스케치북|comeback|music core|show champion|the show|sketchbook',
     caseSensitive: false,
   );
   static final _cover = RegExp(
@@ -58,13 +59,21 @@ enum TrackVersionKind {
     caseSensitive: false,
   );
 
+  /// 방송사 채널. 업로드 영상 대부분이 무대 영상이라 라이브로 분류.
+  static final _broadcaster = RegExp(
+    r'mnet|kbs|mbc|sbs|jtbc|tv-people|arirang|ebs',
+    caseSensitive: false,
+  );
+
   /// [title]과 [channelName]으로 버전 종류 판별.
   ///
   /// 커버·라이브처럼 원곡과 확실히 다른 버전을 먼저 걸러낸 뒤 음원·가사·MV 순으로 판별.
   static TrackVersionKind classify(String title, String channelName) {
     if (channelName.endsWith(' - Topic')) return TrackVersionKind.audio;
     if (_cover.hasMatch(title)) return TrackVersionKind.cover;
-    if (_live.hasMatch(title)) return TrackVersionKind.live;
+    if (_live.hasMatch(title) || _broadcaster.hasMatch(channelName)) {
+      return TrackVersionKind.live;
+    }
     if (_audio.hasMatch(title)) return TrackVersionKind.audio;
     if (_lyric.hasMatch(title)) return TrackVersionKind.lyricVideo;
     if (_mv.hasMatch(title)) return TrackVersionKind.mv;

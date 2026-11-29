@@ -8,6 +8,7 @@ import '../models/video_info.dart';
 import '../services/lyrics_service.dart';
 import '../services/youtube_search_client.dart';
 import '../services/youtube_service.dart';
+import '../utils/track_title_parser.dart';
 
 /// YouTube 검색 상태를 관리하는 Provider.
 ///
@@ -20,6 +21,12 @@ class SearchProvider extends ChangeNotifier {
 
   /// 가사 카탈로그 응답을 기다리는 최대 시간. 초과 시 결과를 먼저 표시하고 배지만 나중에 반영.
   static const _catalogWait = Duration(milliseconds: 1500);
+
+  /// 검색 결과 제목에서 만드는 추가 카탈로그 조회어 최대 개수.
+  static const int _maxDerivedQueries = 3;
+
+  /// 추가 조회어를 뽑을 상위 검색 결과 수.
+  static const int _derivedSourceCount = 8;
 
   /// 영상과 가사 버전의 길이 허용 오차(초).
   /// LRCLIB `/api/get`의 길이 매칭 허용 범위와 동일하게 설정.
@@ -68,10 +75,10 @@ class SearchProvider extends ChangeNotifier {
   /// [picked]와 같은 곡이면서 싱크 가사가 맞는 다른 버전 반환. 없거나 [picked]가 이미 맞으면 null.
   VideoInfo? syncedAlternativeFor(VideoInfo picked) {
     if (metaOf(picked.videoId).hasSyncedLyrics) return null;
-    final pickedTitle = LyricsService.normalize(picked.title);
     final keys = _catalog
+        .where((e) => TrackTitleParser.titleContains(picked.title, e.trackName))
         .map((e) => LyricsService.normalize(e.trackName))
-        .where((k) => k.isNotEmpty && pickedTitle.contains(k))
+        .where((k) => k.isNotEmpty)
         .toSet();
     if (keys.isEmpty) return null;
 
@@ -103,13 +110,22 @@ class SearchProvider extends ChangeNotifier {
     _searchList = null;
     notifyListeners();
 
-    final catalogFuture = _lyricsService.searchCatalog(trimmed);
+    // 입력 검색어 조회는 YouTube 검색과 병렬로 시작
+    final userCatalog = _lyricsService.searchCatalog(trimmed);
 
     try {
       final searchList = await _youtubeService.searchVideos(_query);
       if (session != _searchSession) return;
       _searchList = searchList;
       final videos = searchList.map<VideoInfo>(_toVideoInfo).toList();
+
+      // 한글 아티스트명으로는 LRCLIB가 못 찾는 경우가 많아, 결과 제목에서
+      // 영문 별명 + 곡명 조회어를 추가로 만들어 함께 조회
+      final catalogFuture = Future.wait([
+        userCatalog,
+        for (final q in _derivedQueries(videos, trimmed))
+          _lyricsService.searchCatalog(q),
+      ]).then(_mergeCatalogs);
 
       // 카탈로그가 제때 오면 정렬까지 반영, 늦으면 결과 먼저 표시 후 배지만 갱신.
       final catalog = await catalogFuture.timeout(
@@ -203,16 +219,47 @@ class SearchProvider extends ChangeNotifier {
   }
 
   /// [video]와 길이·제목이 일치하는 싱크 가사 곡의 정규화 제목 반환. 없으면 null.
+  ///
+  /// 제목은 병기 곡명("Good day (좋은 날)")의 어느 한쪽만 일치해도 인정.
   String? _matchSyncedTrack(VideoInfo video) {
     if (video.duration == Duration.zero) return null;
     final seconds = video.duration.inMilliseconds / 1000;
-    final title = LyricsService.normalize(video.title);
     for (final entry in _catalog) {
       if ((entry.durationSec - seconds).abs() > _durationToleranceSec) continue;
+      if (!TrackTitleParser.titleContains(video.title, entry.trackName)) {
+        continue;
+      }
       final key = LyricsService.normalize(entry.trackName);
-      if (key.isNotEmpty && title.contains(key)) return key;
+      if (key.isNotEmpty) return key;
     }
     return null;
+  }
+
+  /// 상위 검색 결과 제목에서 "영문 아티스트 곡명" 형태의 추가 조회어 생성.
+  ///
+  /// 입력 검색어 [userQuery]와 같은 조회어는 제외하고 최대 [_maxDerivedQueries]개 반환.
+  List<String> _derivedQueries(List<VideoInfo> videos, String userQuery) {
+    final queries = <String>{};
+    for (final v in videos.take(_derivedSourceCount)) {
+      final parsed = TrackTitleParser.parse(v.title);
+      if (parsed == null || parsed.artists.isEmpty) continue;
+      final q = '${parsed.artists.first} ${parsed.title}';
+      if (q.toLowerCase() == userQuery.toLowerCase()) continue;
+      queries.add(q);
+      if (queries.length >= _maxDerivedQueries) break;
+    }
+    return queries.toList();
+  }
+
+  /// 여러 조회 결과를 합치고 같은 곡·아티스트·길이 중복 제거.
+  List<LrcCatalogEntry> _mergeCatalogs(List<List<LrcCatalogEntry>> lists) {
+    final seen = <String>{};
+    final merged = <LrcCatalogEntry>[];
+    for (final e in lists.expand((l) => l)) {
+      final key = '${e.trackName}|${e.artistName}|${e.durationSec.round()}';
+      if (seen.add(key)) merged.add(e);
+    }
+    return merged;
   }
 
   /// 싱크 가사가 맞는 버전을 앞으로, 같은 그룹 안에서는 음원 > 가사 영상 > MV 순 정렬.
