@@ -127,7 +127,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
           final artist = track.artistName ?? track.channelName ?? '';
 
           final screenWidth = MediaQuery.of(context).size.width;
-          final artPadding = screenWidth > 400 ? AppSpacing.hero : AppSpacing.xxl;
+          final artPadding = screenWidth > 400
+              ? AppSpacing.hero
+              : AppSpacing.xxl;
 
           return Stack(
             children: [
@@ -141,39 +143,52 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       const SizedBox(height: AppSpacing.sm),
                       const Expanded(
                         child: Padding(
-                          padding:
-                              EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xxl,
+                          ),
                           child: LyricsWidget(),
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xl),
                     ] else ...[
-                      const Spacer(),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: artPadding),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusLg),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.35),
-                                  blurRadius: 32,
-                                  offset: const Offset(0, 16),
-                                ),
-                              ],
+                      // 남은 높이 안에서 정사각형으로 축소 — 큰 글꼴·작은 화면에서도 오버플로 방지
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              artPadding,
+                              AppSpacing.lg,
+                              artPadding,
+                              AppSpacing.xxl,
                             ),
-                            child: ClipRRect(
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusLg),
-                              child: _buildAlbumArt(context, track, cs),
+                            child: AspectRatio(
+                              aspectRatio: 1,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusLg,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                      blurRadius: 32,
+                                      offset: const Offset(0, 16),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusLg,
+                                  ),
+                                  child: _buildAlbumArt(context, track, cs),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      const Spacer(),
                     ],
                     // 곡 정보 + 좋아요
                     Padding(
@@ -202,8 +217,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                     artist,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyles.subtitle
-                                        .copyWith(color: cs.textSecondary),
+                                    style: AppTextStyles.subtitle.copyWith(
+                                      color: cs.textSecondary,
+                                    ),
                                   ),
                                 ],
                               ],
@@ -275,10 +291,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
             _ActionChip(
               icon: Icons.playlist_add,
               label: '담기',
-              onTap: () => AddToPlaylistSheet.show(
-                context,
-                videoId: track.videoId,
-              ),
+              onTap: () =>
+                  AddToPlaylistSheet.show(context, videoId: track.videoId),
             ),
           _ActionChip(
             icon: Icons.queue_music,
@@ -292,7 +306,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
 
   /// 현재 곡 앨범아트를 블러 처리한 앰비언트 배경.
   Widget _buildAmbientBackdrop(
-      BuildContext context, DownloadItem track, AppColorScheme cs) {
+    BuildContext context,
+    DownloadItem track,
+    AppColorScheme cs,
+  ) {
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -326,10 +343,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     return Container(
       width: AppSpacing.xs,
       height: AppSpacing.xs,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: cs.primaryLight,
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: cs.primaryLight),
     );
   }
 
@@ -358,9 +372,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       child: Icon(
                         Icons.shuffle,
                         key: ValueKey(isShuffleActive),
-                        color: isShuffleActive
-                            ? cs.primary
-                            : cs.textTertiary,
+                        color: isShuffleActive ? cs.primary : cs.textTertiary,
                       ),
                     ),
                     onPressed: () {
@@ -368,7 +380,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       player.toggleShuffle();
                     },
                   ),
-                  if (isShuffleActive) _activeDot(cs) else const SizedBox(height: AppSpacing.xs),
+                  if (isShuffleActive)
+                    _activeDot(cs)
+                  else
+                    const SizedBox(height: AppSpacing.xs),
                 ],
               ),
               // 이전
@@ -421,9 +436,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       child: Icon(
                         _loopModeIcon(loopMode),
                         key: ValueKey(loopMode),
-                        color: isRepeatActive
-                            ? cs.primary
-                            : cs.textTertiary,
+                        color: isRepeatActive ? cs.primary : cs.textTertiary,
                       ),
                     ),
                     onPressed: () {
@@ -431,7 +444,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       player.cycleLoopMode();
                     },
                   ),
-                  if (isRepeatActive) _activeDot(cs) else const SizedBox(height: AppSpacing.xs),
+                  if (isRepeatActive)
+                    _activeDot(cs)
+                  else
+                    const SizedBox(height: AppSpacing.xs),
                 ],
               ),
             ],
@@ -458,7 +474,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
 
   /// 로컬 파일 우선, 네트워크 URL 폴백으로 앨범아트 반환.
   Widget _buildAlbumArt(
-      BuildContext context, DownloadItem track, AppColorScheme cs) {
+    BuildContext context,
+    DownloadItem track,
+    AppColorScheme cs,
+  ) {
     final url = track.thumbnailUrl;
     if (url == null) return _placeholderArt(cs);
 
@@ -470,9 +489,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
       );
     }
 
-    final localPath = context
-        .read<FileService>()
-        .getLocalThumbnailPathSync(track.fileName);
+    final localPath = context.read<FileService>().getLocalThumbnailPathSync(
+      track.fileName,
+    );
     if (localPath != null) {
       return Image.file(
         File(localPath),

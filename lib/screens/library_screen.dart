@@ -136,12 +136,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
 
             // 스마트 믹스
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(top: AppSpacing.xl),
-                child: AutoPlaylistSection(),
-              ),
-            ),
+            const SliverToBoxAdapter(child: AutoPlaylistSection()),
 
             // 플레이리스트 헤더
             SliverToBoxAdapter(
@@ -176,37 +171,37 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 }
                 final fileService = context.read<FileService>();
                 return SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xxl,
+                  ),
                   sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final playlist = provider.playlists[index];
-                        final tracks = provider.getTracksForPlaylist(playlist);
-                        final urls = tracks
-                            .take(4)
-                            .map((t) => _resolveThumbUrl(t, fileService))
-                            .toList();
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: PlaylistTile(
-                            playlist: playlist,
-                            thumbnailUrls: urls,
-                            subtitle: FormatUtils.trackCount(tracks.length),
-                            onTap: () => _push(
-                              PlaylistDetailScreen(playlist: playlist),
-                            ),
-                            onDelete: () => provider.deletePlaylist(playlist),
-                          ).animate().fadeIn(
-                                duration: AppDurations.normal,
-                                delay: Duration(
-                                  milliseconds: (index * AppDurations.staggerMs)
-                                      .clamp(0, AppDurations.staggerMaxLongMs),
-                                ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final playlist = provider.playlists[index];
+                      final tracks = provider.getTracksForPlaylist(playlist);
+                      final urls = tracks
+                          .take(4)
+                          .map((t) => _resolveThumbUrl(t, fileService))
+                          .toList();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child:
+                            PlaylistTile(
+                              playlist: playlist,
+                              thumbnailUrls: urls,
+                              subtitle: FormatUtils.trackCount(tracks.length),
+                              onTap: () => _push(
+                                PlaylistDetailScreen(playlist: playlist),
                               ),
-                        );
-                      },
-                      childCount: provider.playlists.length,
-                    ),
+                              onDelete: () => provider.deletePlaylist(playlist),
+                            ).animate().fadeIn(
+                              duration: AppDurations.normal,
+                              delay: Duration(
+                                milliseconds: (index * AppDurations.staggerMs)
+                                    .clamp(0, AppDurations.staggerMaxLongMs),
+                              ),
+                            ),
+                      );
+                    }, childCount: provider.playlists.length),
                   ),
                 );
               },
@@ -260,8 +255,11 @@ class _ArtistsEntryTile extends StatelessWidget {
                   color: cs.primarySurface,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.people_alt_outlined,
-                    color: cs.primaryLight, size: AppSizes.iconMd),
+                child: Icon(
+                  Icons.people_alt_outlined,
+                  color: cs.primaryLight,
+                  size: AppSizes.iconMd,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -270,16 +268,18 @@ class _ArtistsEntryTile extends StatelessWidget {
                   children: [
                     Text(
                       '아티스트',
-                      style: AppTextStyles.tileTitle
-                          .copyWith(fontWeight: FontWeight.w600),
+                      style: AppTextStyles.tileTitle.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '자주 듣는 아티스트의 인기곡과 비슷한 아티스트',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption
-                          .copyWith(color: cs.textTertiary),
+                      style: AppTextStyles.caption.copyWith(
+                        color: cs.textTertiary,
+                      ),
                     ),
                   ],
                 ),

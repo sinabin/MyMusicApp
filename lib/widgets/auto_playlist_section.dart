@@ -30,13 +30,16 @@ class AutoPlaylistSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AutoPlaylistProvider>(
       builder: (context, provider, _) {
-        final playlists =
-            provider.playlists.where((p) => p.tracks.isNotEmpty).toList();
+        final playlists = provider.playlists
+            .where((p) => p.tracks.isNotEmpty)
+            .toList();
         if (playlists.isEmpty) return const SizedBox.shrink();
 
+        // 상단 여백은 믹스가 있을 때만 차지하도록 섹션 내부에 포함.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SizedBox(height: AppSpacing.xl),
             const SectionHeader(title: '스마트 믹스', meta: '보관함 기반 자동 생성'),
             SizedBox(
               height: 132,
@@ -44,7 +47,8 @@ class AutoPlaylistSection extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
                 itemCount: playlists.length,
-                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.sm),
                 itemBuilder: (context, index) {
                   return _AutoPlaylistCard(
                     playlist: playlists[index],
@@ -70,10 +74,7 @@ class _AutoPlaylistCard extends StatelessWidget {
   /// 배경 그라데이션 색상 쌍.
   final List<Color> colors;
 
-  const _AutoPlaylistCard({
-    required this.playlist,
-    required this.colors,
-  });
+  const _AutoPlaylistCard({required this.playlist, required this.colors});
 
   void _play(BuildContext context) {
     HapticFeedback.lightImpact();

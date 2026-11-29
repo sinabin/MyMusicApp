@@ -48,171 +48,196 @@ class MiniPlayer extends StatelessWidget {
             ? player.position.inMilliseconds / player.duration.inMilliseconds
             : 0.0;
 
-        return AnimatedSize(
-          duration: AppDurations.normal,
-          curve: Curves.easeInOut,
-          child: Container(
-          margin: floating
-              ? const EdgeInsets.fromLTRB(
-                  AppSpacing.sm, AppSpacing.xs, AppSpacing.sm, AppSpacing.xs)
-              : EdgeInsets.zero,
-          clipBehavior: floating ? Clip.antiAlias : Clip.none,
-          decoration: floating
-              ? BoxDecoration(
-                  color: cs.surfaceVariant,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
+        // App.builder(Navigator 바깥)에서도 렌더링되므로 Material 조상을 직접 제공.
+        // Overlay가 없어 Tooltip은 사용할 수 없으며, 대신 Semantics 라벨로 접근성 확보.
+        return Material(
+          type: MaterialType.transparency,
+          child: AnimatedSize(
+            duration: AppDurations.normal,
+            curve: Curves.easeInOut,
+            child: Container(
+              margin: floating
+                  ? const EdgeInsets.fromLTRB(
+                      AppSpacing.sm,
+                      AppSpacing.xs,
+                      AppSpacing.sm,
+                      AppSpacing.xs,
+                    )
+                  : EdgeInsets.zero,
+              clipBehavior: floating ? Clip.antiAlias : Clip.none,
+              decoration: floating
+                  ? BoxDecoration(
+                      color: cs.surfaceVariant,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    )
+                  : BoxDecoration(
+                      color: cs.surface,
+                      border: Border(
+                        top: BorderSide(color: cs.border, width: 1),
+                      ),
                     ),
-                  ],
-                )
-              : BoxDecoration(
-                  color: cs.surface,
-                  border: Border(
-                    top: BorderSide(color: cs.border, width: 1),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                verticalDirection: floating
+                    ? VerticalDirection.up
+                    : VerticalDirection.down,
+                children: [
+                  // 진행 바 (플로팅 카드에서는 하단 가장자리)
+                  LinearProgressIndicator(
+                    value: progress.clamp(0.0, 1.0),
+                    minHeight: AppSpacing.xxs,
+                    backgroundColor: cs.border,
+                    valueColor: AlwaysStoppedAnimation<Color>(cs.primaryLight),
                   ),
-                ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            verticalDirection:
-                floating ? VerticalDirection.up : VerticalDirection.down,
-            children: [
-              // 진행 바 (플로팅 카드에서는 하단 가장자리)
-              LinearProgressIndicator(
-                value: progress.clamp(0.0, 1.0),
-                minHeight: AppSpacing.xxs,
-                backgroundColor: cs.border,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  cs.primaryLight,
-                ),
-              ),
-              // 컨트롤 영역
-              SizedBox(
-                height: AppSizes.miniPlayerHeight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                  child: Row(
-                    children: [
-                      // 썸네일 + 곡 정보 (탭 → FullPlayerScreen)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          label: '전체 플레이어 열기: $title',
-                          child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            appNavigatorKey.currentState?.push(
-                              MaterialPageRoute(
-                                builder: (_) => const FullPlayerScreen(),
-                              ),
-                            );
-                          },
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                                child: SizedBox(
-                                  width: AppSizes.miniPlayerArt,
-                                  height: AppSizes.miniPlayerArt,
-                                  child: _buildThumbnail(context, track),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                  // 컨트롤 영역
+                  SizedBox(
+                    height: AppSizes.miniPlayerHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Row(
+                        children: [
+                          // 썸네일 + 곡 정보 (탭 → FullPlayerScreen)
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              label: '전체 플레이어 열기: $title',
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  appNavigatorKey.currentState?.push(
+                                    MaterialPageRoute(
+                                      builder: (_) => const FullPlayerScreen(),
+                                    ),
+                                  );
+                                },
+                                child: Row(
                                   children: [
-                                    Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTextStyles.bodySmall.copyWith(
-                                        color: cs.textPrimary,
-                                        decoration: TextDecoration.none,
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        AppTheme.radiusSm,
+                                      ),
+                                      child: SizedBox(
+                                        width: AppSizes.miniPlayerArt,
+                                        height: AppSizes.miniPlayerArt,
+                                        child: _buildThumbnail(context, track),
                                       ),
                                     ),
-                                    if (artist.isNotEmpty) ...[
-                                      const SizedBox(height: 1),
-                                      Text(
-                                        artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: cs.textTertiary,
-                                          fontSize: 11,
-                                        ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.bodySmall
+                                                .copyWith(
+                                                  color: cs.textPrimary,
+                                                  decoration:
+                                                      TextDecoration.none,
+                                                ),
+                                          ),
+                                          if (artist.isNotEmpty) ...[
+                                            const SizedBox(height: 1),
+                                            Text(
+                                              artist,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: cs.textTertiary,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        ),
-                      ),
-                      if (!track.isStreaming) ...[
-                        // 즐겨찾기 토글
-                        _controlButton(
-                          context: context,
-                          icon: track.isFavorite
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          size: AppSizes.iconMd,
-                          color: track.isFavorite
-                              ? cs.error
-                              : cs.textSecondary,
-                          tooltip: track.isFavorite ? '좋아요 취소' : '좋아요',
-                          onPressed: () => history.toggleFavorite(track),
-                        ),
-                      ],
-                      // 재생/일시정지
-                      SizedBox(
-                        width: AppSizes.touchTarget,
-                        height: AppSizes.touchTarget,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          tooltip: player.isPlaying ? '일시정지' : '재생',
-                          icon: AnimatedSwitcher(
-                            duration: AppDurations.fast,
-                            child: Icon(
-                              player.isPlaying ? Icons.pause : Icons.play_arrow,
-                              key: ValueKey(player.isPlaying),
-                              size: AppSizes.iconXl,
-                              color: cs.textPrimary,
                             ),
                           ),
-                          onPressed: () {
-                            HapticFeedback.lightImpact();
-                            player.isPlaying
-                                ? player.pause()
-                                : player.resume();
-                          },
-                          disabledColor:
-                              cs.textTertiary.withValues(alpha: 0.3),
-                        ),
+                          if (!track.isStreaming) ...[
+                            // 즐겨찾기 토글
+                            _controlButton(
+                              context: context,
+                              icon: track.isFavorite
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              size: AppSizes.iconMd,
+                              color: track.isFavorite
+                                  ? cs.error
+                                  : cs.textSecondary,
+                              semanticLabel: track.isFavorite
+                                  ? '좋아요 취소'
+                                  : '좋아요',
+                              onPressed: () => history.toggleFavorite(track),
+                            ),
+                          ],
+                          // 재생/일시정지
+                          Semantics(
+                            button: true,
+                            label: player.isPlaying ? '일시정지' : '재생',
+                            excludeSemantics: true,
+                            child: SizedBox(
+                              width: AppSizes.touchTarget,
+                              height: AppSizes.touchTarget,
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                icon: AnimatedSwitcher(
+                                  duration: AppDurations.fast,
+                                  child: Icon(
+                                    player.isPlaying
+                                        ? Icons.pause
+                                        : Icons.play_arrow,
+                                    key: ValueKey(player.isPlaying),
+                                    size: AppSizes.iconXl,
+                                    color: cs.textPrimary,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.lightImpact();
+                                  player.isPlaying
+                                      ? player.pause()
+                                      : player.resume();
+                                },
+                                disabledColor: cs.textTertiary.withValues(
+                                  alpha: 0.3,
+                                ),
+                              ),
+                            ),
+                          ),
+                          // 다음 곡
+                          _controlButton(
+                            context: context,
+                            icon: Icons.skip_next_rounded,
+                            size: AppSizes.iconXl,
+                            color: cs.textPrimary,
+                            semanticLabel: '다음 곡',
+                            onPressed: () => player.skipNext(),
+                          ),
+                        ],
                       ),
-                      // 다음 곡
-                      _controlButton(
-                        context: context,
-                        icon: Icons.skip_next_rounded,
-                        size: AppSizes.iconXl,
-                        color: cs.textPrimary,
-                        tooltip: '다음 곡',
-                        onPressed: () => player.skipNext(),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
         );
       },
     );
@@ -223,20 +248,24 @@ class MiniPlayer extends StatelessWidget {
     required IconData icon,
     required double size,
     required Color color,
-    String? tooltip,
+    required String semanticLabel,
     VoidCallback? onPressed,
   }) {
     final cs = AppColorScheme.of(context);
-    return SizedBox(
-      width: AppSizes.touchTarget,
-      height: AppSizes.touchTarget,
-      child: IconButton(
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(),
-        tooltip: tooltip,
-        icon: Icon(icon, size: size, color: color),
-        onPressed: onPressed,
-        disabledColor: cs.textTertiary.withValues(alpha: 0.3),
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: AppSizes.touchTarget,
+        height: AppSizes.touchTarget,
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+          icon: Icon(icon, size: size, color: color),
+          onPressed: onPressed,
+          disabledColor: cs.textTertiary.withValues(alpha: 0.3),
+        ),
       ),
     );
   }
@@ -254,9 +283,9 @@ class MiniPlayer extends StatelessWidget {
       );
     }
 
-    final localPath = context
-        .read<FileService>()
-        .getLocalThumbnailPathSync(track.fileName);
+    final localPath = context.read<FileService>().getLocalThumbnailPathSync(
+      track.fileName,
+    );
     if (localPath != null) {
       return Image.file(
         File(localPath),
