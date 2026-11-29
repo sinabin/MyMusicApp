@@ -17,7 +17,7 @@ class YouTubeService {
   YoutubeExplode? _yt;
 
   YouTubeService({required AuthService authService})
-      : _authService = authService;
+    : _authService = authService;
 
   /// 인증 쿠키가 포함된 [YoutubeExplode] 클라이언트 반환.
   Future<YoutubeExplode> get _client async {
@@ -64,8 +64,9 @@ class YouTubeService {
       thumbnailUrl: thumbnailUrl,
       channelId: video.channelId.value,
       keywords: video.keywords.toList(),
-      artistName:
-          video.musicData.isNotEmpty ? video.musicData.first.artist : null,
+      artistName: video.musicData.isNotEmpty
+          ? video.musicData.first.artist
+          : null,
     );
   }
 
@@ -107,14 +108,38 @@ class YouTubeService {
     }
   }
 
-  /// 스트림 매니페스트 조회에 사용할 YouTube API 클라이언트 목록.
+  /// Apple Vision Pro로 식별되는 YouTube API 클라이언트.
+  ///
+  /// PO Token과 JS 서명 해독 없이 스트림 전체 구간 요청 가능.
+  /// `youtube_explode_dart` 3.1.0에 없어 직접 정의하며, 라이브러리가 제공하게 되면
+  /// 대체 대상.
+  static const YoutubeApiClient _visionOsClient = YoutubeApiClient({
+    'context': {
+      'client': {
+        'clientName': 'VISIONOS',
+        'clientVersion': '1.02',
+        'deviceMake': 'Apple',
+        'deviceModel': 'RealityDevice17,1',
+        'osName': 'visionOS',
+        'osVersion': '26.5.23O471',
+        'userAgent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
+            '(KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+        'hl': 'en',
+        'timeZone': 'UTC',
+        'utcOffsetMinutes': 0,
+      },
+    },
+  }, 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false');
+
+  /// 스트림 매니페스트 조회에 순서대로 시도할 YouTube API 클라이언트 목록.
   ///
   /// 앱에는 JS 서명 해독기(deno)가 없으므로 서명 해독이 필요한 WEB 계열
-  /// 클라이언트(`safari`, `tv`)는 제외. PO Token이 필요 없는 `androidSdkless`를
-  /// 우선 사용하고, 실패 시 `androidVr`로 폴백.
+  /// 클라이언트(`safari`, `tv`)는 제외. `androidSdkless`는 일부 영상에서 첫 구간
+  /// 이후 요청이 403으로 거부되므로 [_visionOsClient] 실패 시에만 사용.
   static const List<YoutubeApiClient> _streamClients = [
+    _visionOsClient,
     YoutubeApiClient.androidSdkless,
-    YoutubeApiClient.androidVr,
   ];
 
   /// [videoId]의 가용 오디오 스트림 중 최고 비트레이트 스트림 반환.
@@ -123,14 +148,12 @@ class YouTubeService {
   /// [StreamNotFoundException]으로 분류하여 사용자 안내 문구의 정확도 확보.
   Future<StreamInfo> getBestAudioStream(String videoId) async {
     try {
-      final client = await _client;
-      final manifest = await client.videos.streams.getManifest(
-        videoId,
-        ytClients: List.of(_streamClients),
-      );
+      final manifest = await _getManifest(videoId);
 
       final audioStreams = manifest.audioOnly.sortByBitrate();
-      debugPrint('[YouTubeService] Available audio streams: ${audioStreams.length}');
+      debugPrint(
+        '[YouTubeService] Available audio streams: ${audioStreams.length}',
+      );
       for (final s in audioStreams) {
         debugPrint('[YouTubeService]   - ${s.codec} ${s.bitrate} ${s.size}');
       }
@@ -140,7 +163,9 @@ class YouTubeService {
       }
       return audioStreams.first; // Highest bitrate (sortByBitrate는 내림차순)
     } catch (e) {
-      debugPrint('[YouTubeService] getBestAudioStream failed (videoId=$videoId): $e');
+      debugPrint(
+        '[YouTubeService] getBestAudioStream failed (videoId=$videoId): $e',
+      );
       if (e is AppException) rethrow;
       if (_isConnectivityError(e)) {
         throw NetworkException(
@@ -150,6 +175,30 @@ class YouTubeService {
       }
       throw StreamNotFoundException(videoId: videoId, cause: e);
     }
+  }
+
+  /// [_streamClients]를 순서대로 시도하여 처음 성공한 [StreamManifest] 반환.
+  ///
+  /// 라이브러리에 여러 클라이언트를 한 번에 전달하면 스트림이 병합되어
+  /// 재생 불가 URL이 선택될 수 있으므로 하나씩 요청.
+  /// 모두 실패하면 마지막 오류를 전달.
+  Future<StreamManifest> _getManifest(String videoId) async {
+    final client = await _client;
+    for (final apiClient in _streamClients.take(_streamClients.length - 1)) {
+      try {
+        return await client.videos.streams.getManifest(
+          videoId,
+          ytClients: [apiClient],
+        );
+      } catch (e) {
+        if (_isConnectivityError(e)) rethrow;
+        debugPrint('[YouTubeService] Manifest failed, trying next client: $e');
+      }
+    }
+    return client.videos.streams.getManifest(
+      videoId,
+      ytClients: [_streamClients.last],
+    );
   }
 
   /// [error]가 기기 네트워크 연결 문제(소켓·타임아웃·HTTP 클라이언트 오류)인지 여부 반환.
@@ -186,7 +235,7 @@ class _AuthedYoutubeHttpClient extends YoutubeHttpClient {
 
   @override
   Map<String, String> get headers => {
-        ...YoutubeHttpClient.defaultHeaders,
-        'cookie': _cookie,
-      };
+    ...YoutubeHttpClient.defaultHeaders,
+    'cookie': _cookie,
+  };
 }
