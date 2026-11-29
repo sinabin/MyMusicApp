@@ -44,9 +44,9 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Status bar style (테마에 맞춰 app.dart에서 재설정)
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(statusBarColor: Colors.transparent),
+  );
 
   // Initialize databases
   final downloadHistoryDb = DownloadHistoryDb();
@@ -141,7 +141,10 @@ void main() async {
           create: (_) => VideoInfoProvider(youtubeService: youtubeService),
         ),
         ChangeNotifierProvider(
-          create: (_) => SearchProvider(youtubeService: youtubeService),
+          create: (_) => SearchProvider(
+            youtubeService: youtubeService,
+            lyricsService: lyricsService,
+          ),
         ),
         ChangeNotifierProvider(
           create: (_) => DownloadProvider(
@@ -166,10 +169,8 @@ void main() async {
         ),
         ChangeNotifierProvider.value(value: playbackHistoryProvider),
         ChangeNotifierProvider(
-          create: (_) => PlaylistProvider(
-            db: playlistDb,
-            downloadDb: downloadHistoryDb,
-          ),
+          create: (_) =>
+              PlaylistProvider(db: playlistDb, downloadDb: downloadHistoryDb),
         ),
         ChangeNotifierProvider(
           create: (_) => AutoPlaylistProvider(service: autoPlaylistService),

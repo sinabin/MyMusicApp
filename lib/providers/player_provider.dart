@@ -33,8 +33,8 @@ class PlayerProvider extends ChangeNotifier {
   PlayerProvider({
     required AudioPlayerService audioPlayerService,
     void Function(String videoId)? onTrackPlayed,
-  })  : _service = audioPlayerService,
-        _onTrackPlayed = onTrackPlayed {
+  }) : _service = audioPlayerService,
+       _onTrackPlayed = onTrackPlayed {
     _listenToStreams();
   }
 
@@ -52,8 +52,11 @@ class PlayerProvider extends ChangeNotifier {
   /// 재생 여부.
   bool get isPlaying => _isPlaying;
 
-  /// 현재 재생 위치.
+  /// 현재 재생 위치. 스트림 주기(약 200ms)로 갱신되는 값.
   Duration get position => _position;
+
+  /// 보간된 실시간 재생 위치. 가사 싱크처럼 프레임 단위 정밀도가 필요할 때 사용.
+  Duration get livePosition => _service.livePosition;
 
   /// 곡 전체 길이.
   Duration get duration => _duration;
@@ -111,8 +114,7 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> skipToIndex(int index) => _service.seekToIndex(index);
 
   /// 셔플 모드 토글.
-  Future<void> toggleShuffle() =>
-      _service.setShuffleMode(!_isShuffleEnabled);
+  Future<void> toggleShuffle() => _service.setShuffleMode(!_isShuffleEnabled);
 
   /// 반복 모드 순환 (off → all → one → off).
   Future<void> cycleLoopMode() {
@@ -138,75 +140,57 @@ class PlayerProvider extends ChangeNotifier {
 
   void _listenToStreams() {
     _subscriptions.add(
-      _service.queueStateStream.listen(
-        (state) {
-          _queueState = state;
-          final track = state.currentTrack;
-          if (track != null) {
-            final videoId = track.videoId;
-            if (videoId != _lastPlayedVideoId) {
-              _lastPlayedVideoId = videoId;
-              _onTrackPlayed?.call(videoId);
-            }
-          } else {
-            // 큐가 비면(stop 등) seek bar 잔존 방지.
-            _position = Duration.zero;
-            _duration = Duration.zero;
+      _service.queueStateStream.listen((state) {
+        _queueState = state;
+        final track = state.currentTrack;
+        if (track != null) {
+          final videoId = track.videoId;
+          if (videoId != _lastPlayedVideoId) {
+            _lastPlayedVideoId = videoId;
+            _onTrackPlayed?.call(videoId);
           }
-          notifyListeners();
-        },
-        onError: (e) => debugPrint('[PlayerProvider] queueState error: $e'),
-      ),
+        } else {
+          // 큐가 비면(stop 등) seek bar 잔존 방지.
+          _position = Duration.zero;
+          _duration = Duration.zero;
+        }
+        notifyListeners();
+      }, onError: (e) => debugPrint('[PlayerProvider] queueState error: $e')),
     );
 
     _subscriptions.add(
-      _service.playingStream.listen(
-        (playing) {
-          _isPlaying = playing;
-          notifyListeners();
-        },
-        onError: (e) => debugPrint('[PlayerProvider] playing error: $e'),
-      ),
+      _service.playingStream.listen((playing) {
+        _isPlaying = playing;
+        notifyListeners();
+      }, onError: (e) => debugPrint('[PlayerProvider] playing error: $e')),
     );
 
     _subscriptions.add(
-      _service.positionStream.listen(
-        (pos) {
-          _position = pos;
-          notifyListeners();
-        },
-        onError: (e) => debugPrint('[PlayerProvider] position error: $e'),
-      ),
+      _service.positionStream.listen((pos) {
+        _position = pos;
+        notifyListeners();
+      }, onError: (e) => debugPrint('[PlayerProvider] position error: $e')),
     );
 
     _subscriptions.add(
-      _service.durationStream.listen(
-        (dur) {
-          _duration = dur ?? Duration.zero;
-          notifyListeners();
-        },
-        onError: (e) => debugPrint('[PlayerProvider] duration error: $e'),
-      ),
+      _service.durationStream.listen((dur) {
+        _duration = dur ?? Duration.zero;
+        notifyListeners();
+      }, onError: (e) => debugPrint('[PlayerProvider] duration error: $e')),
     );
 
     _subscriptions.add(
-      _service.loopModeStream.listen(
-        (mode) {
-          _loopMode = mode;
-          notifyListeners();
-        },
-        onError: (e) => debugPrint('[PlayerProvider] loopMode error: $e'),
-      ),
+      _service.loopModeStream.listen((mode) {
+        _loopMode = mode;
+        notifyListeners();
+      }, onError: (e) => debugPrint('[PlayerProvider] loopMode error: $e')),
     );
 
     _subscriptions.add(
-      _service.shuffleModeEnabledStream.listen(
-        (enabled) {
-          _isShuffleEnabled = enabled;
-          notifyListeners();
-        },
-        onError: (e) => debugPrint('[PlayerProvider] shuffle error: $e'),
-      ),
+      _service.shuffleModeEnabledStream.listen((enabled) {
+        _isShuffleEnabled = enabled;
+        notifyListeners();
+      }, onError: (e) => debugPrint('[PlayerProvider] shuffle error: $e')),
     );
   }
 

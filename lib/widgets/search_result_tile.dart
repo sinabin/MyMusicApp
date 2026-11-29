@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
+import '../models/track_version.dart';
 import '../models/video_info.dart';
 import '../theme/app_color_scheme.dart';
 import '../theme/app_sizes.dart';
@@ -10,8 +11,8 @@ import '../theme/app_theme.dart';
 
 /// 검색 결과 항목을 표시하는 타일 위젯.
 ///
-/// 썸네일·제목·채널·재생 시간을 표시하며, 탭 영역과 버튼 영역을 분리.
-/// 스트리밍 재생·다운로드 버튼을 개별 제공.
+/// 썸네일·제목·채널·재생 시간과 버전 종류·싱크 가사 배지([SearchResultMeta])를 표시.
+/// 탭 영역과 버튼 영역을 분리하여 스트리밍 재생·다운로드 버튼을 개별 제공.
 class SearchResultTile extends StatelessWidget {
   /// 표시할 영상 정보.
   final VideoInfo videoInfo;
@@ -34,6 +35,9 @@ class SearchResultTile extends StatelessWidget {
   /// 다운로드 비활성화 여부 (다른 영상 다운로드 중).
   final bool downloadDisabled;
 
+  /// 버전 종류·싱크 가사 일치 정보. null이면 배지 생략.
+  final SearchResultMeta? meta;
+
   const SearchResultTile({
     super.key,
     required this.videoInfo,
@@ -43,6 +47,7 @@ class SearchResultTile extends StatelessWidget {
     this.isDownloading = false,
     this.isStreamLoading = false,
     this.downloadDisabled = false,
+    this.meta,
   });
 
   @override
@@ -157,14 +162,36 @@ class SearchResultTile extends StatelessWidget {
           videoInfo.channelName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: cs.textSecondary,
-            fontSize: 11,
-          ),
+          style: TextStyle(color: cs.textSecondary, fontSize: 11),
         ),
+        if (_hasBadges) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xxs,
+            children: [
+              if (meta!.hasSyncedLyrics)
+                _Badge(
+                  icon: Icons.graphic_eq,
+                  label: '싱크 가사',
+                  foreground: cs.primaryLight,
+                  background: cs.primarySurface,
+                ),
+              if (meta!.kind.label.isNotEmpty)
+                _Badge(
+                  label: meta!.kind.label,
+                  foreground: cs.textSecondary,
+                  background: cs.surfaceVariant,
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
+
+  bool get _hasBadges =>
+      meta != null && (meta!.hasSyncedLyrics || meta!.kind.label.isNotEmpty);
 
   Widget _buildStreamButton(BuildContext context) {
     final cs = AppColorScheme.of(context);
@@ -190,7 +217,7 @@ class SearchResultTile extends StatelessWidget {
       ),
       onPressed: onStream,
       splashRadius: AppSpacing.xl,
-      tooltip: 'Stream',
+      tooltip: '바로 듣기',
     );
   }
 
@@ -220,6 +247,59 @@ class SearchResultTile extends StatelessWidget {
       ),
       onPressed: downloadDisabled ? null : onDownload,
       splashRadius: AppSpacing.xl,
+    );
+  }
+}
+
+/// 검색 결과 타일의 작은 라벨 배지.
+class _Badge extends StatelessWidget {
+  /// 라벨 앞 아이콘. null이면 생략.
+  final IconData? icon;
+
+  /// 라벨 텍스트.
+  final String label;
+
+  /// 글자·아이콘 색.
+  final Color foreground;
+
+  /// 배경 색.
+  final Color background;
+
+  const _Badge({
+    this.icon,
+    required this.label,
+    required this.foreground,
+    required this.background,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs + 2,
+        vertical: 1,
+      ),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppSpacing.xs),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: foreground),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

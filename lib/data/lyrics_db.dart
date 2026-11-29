@@ -40,6 +40,14 @@ class LyricsDb {
     await box.add(cache);
   }
 
+  /// [videoId] 캐시의 싱크 보정값을 [offsetMs]로 갱신. 캐시가 없으면 무시.
+  Future<void> updateOffset(String videoId, int offsetMs) async {
+    final cache = getByVideoId(videoId);
+    if (cache == null) return;
+    cache.offsetMs = offsetMs;
+    await cache.save();
+  }
+
   /// [videoId]에 해당하는 캐시 삭제.
   Future<void> deleteByVideoId(String videoId) async {
     final entries = box.values.where((e) => e.videoId == videoId).toList();

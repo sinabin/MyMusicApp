@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
@@ -7,14 +8,25 @@ import '../providers/player_provider.dart';
 import '../theme/app_color_scheme.dart';
 import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
+import 'synced_lyrics_view.dart';
 
-/// 가사를 표시하는 위젯.
+/// 가사 패널 위젯.
 ///
-/// [LyricsProvider]를 구독하여 로딩/미발견/정상 상태별 UI 표시.
+/// [LyricsProvider]를 구독하여 로딩/미발견/싱크/일반 상태별 UI 표시.
+/// 싱크 가사가 있으면 [SyncedLyricsView]와 싱크 보정 도구를, 없으면 일반 가사를 표시.
 /// [FullPlayerScreen]에서 앨범아트 대신 조건부로 표시.
-class LyricsWidget extends StatelessWidget {
+class LyricsWidget extends StatefulWidget {
   const LyricsWidget({super.key});
+
+  @override
+  State<LyricsWidget> createState() => _LyricsWidgetState();
+}
+
+class _LyricsWidgetState extends State<LyricsWidget> {
+  /// 싱크 미세 조정 바 표시 여부.
+  bool _showAdjust = false;
 
   @override
   Widget build(BuildContext context) {
@@ -22,43 +34,76 @@ class LyricsWidget extends StatelessWidget {
 
     return Consumer<LyricsProvider>(
       builder: (context, provider, _) {
-        // 로딩 중
-        if (provider.isLoading) {
-          return _buildShimmer(cs);
-        }
+        if (provider.isLoading) return _buildShimmer(cs);
+        if (provider.notFound) return _buildNotFound(context, cs, provider);
 
-        // 가사 미발견
-        if (provider.notFound) {
-          return _buildNotFound(context, cs, provider);
-        }
-
-        // 가사 표시
-        if (provider.lyrics != null) {
-          return Container(
-            decoration: BoxDecoration(
-              color: cs.surface.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-              border: Border.all(color: cs.border.withValues(alpha: 0.6)),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.xxl),
-              child: Text(
-                provider.lyrics!,
-                style: TextStyle(
-                  color: cs.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  height: 1.8,
-                  letterSpacing: -0.2,
-                ),
-              ),
+        final lines = provider.lines;
+        if (lines != null) {
+          return _panel(
+            cs,
+            child: Column(
+              children: [
+                _buildSyncHeader(cs, provider),
+                if (_showAdjust) _buildAdjustBar(cs, provider),
+                if (provider.mayBeOutOfSync && provider.offsetMs == 0)
+                  _buildMismatchHint(cs),
+                Expanded(child: SyncedLyricsView(lines: lines)),
+              ],
             ),
           );
         }
 
-        // 초기 상태 (아직 로딩 시작 전)
+        final plain = provider.lyrics;
+        if (plain != null) {
+          return _panel(
+            cs,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    0,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.notes,
+                        size: AppSizes.iconSm,
+                        color: cs.textTertiary,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        '일반 가사 · 이 곡은 싱크 정보가 없어요',
+                        style: AppTextStyles.caption.copyWith(
+                          color: cs.textTertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.xxl),
+                    child: Text(
+                      plain,
+                      style: TextStyle(
+                        color: cs.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.8,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
         return Center(
           child: Text(
             '가사를 불러오는 중입니다',
@@ -67,6 +112,149 @@ class LyricsWidget extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// 반투명 가사 패널 컨테이너.
+  Widget _panel(AppColorScheme cs, {required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surface.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: cs.border.withValues(alpha: 0.6)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  /// 싱크 상태·보정값·조정 토글을 표시하는 헤더.
+  Widget _buildSyncHeader(AppColorScheme cs, LyricsProvider provider) {
+    final hasOffset = provider.offsetMs != 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.xs,
+        AppSpacing.xs,
+        0,
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.graphic_eq, size: AppSizes.iconSm, color: cs.primaryLight),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            '싱크 가사',
+            style: AppTextStyles.caption.copyWith(
+              color: cs.primaryLight,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (hasOffset) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              _formatOffset(provider.offsetMs),
+              style: AppTextStyles.caption.copyWith(color: cs.textTertiary),
+            ),
+          ],
+          if (provider.outputLatencyMs > 0) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Icon(
+              Icons.bluetooth_audio,
+              size: AppSizes.iconXs,
+              color: cs.textTertiary,
+            ),
+          ],
+          const Spacer(),
+          IconButton(
+            tooltip: _showAdjust ? '싱크 조정 닫기' : '싱크 조정',
+            icon: Icon(
+              Icons.tune,
+              size: AppSizes.iconMd,
+              color: _showAdjust ? cs.primaryLight : cs.textSecondary,
+            ),
+            onPressed: () => setState(() => _showAdjust = !_showAdjust),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// ±0.5초 미세 조정 바.
+  Widget _buildAdjustBar(AppColorScheme cs, LyricsProvider provider) {
+    void nudge(int deltaMs) {
+      HapticFeedback.selectionClick();
+      provider.setOffset(provider.offsetMs + deltaMs);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _AdjustButton(label: '−0.5초', onTap: () => nudge(-500)),
+              Expanded(
+                child: Center(
+                  child: provider.offsetMs == 0
+                      ? Text(
+                          '보정 없음',
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: cs.textTertiary,
+                          ),
+                        )
+                      : TextButton.icon(
+                          onPressed: () => provider.setOffset(0),
+                          icon: const Icon(Icons.restart_alt, size: 18),
+                          label: Text(_formatOffset(provider.offsetMs)),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                ),
+              ),
+              _AdjustButton(label: '+0.5초', onTap: () => nudge(500)),
+            ],
+          ),
+          Text(
+            '가사가 빠르면 +, 느리면 −. 지금 불리는 줄을 길게 눌러도 맞출 수 있어요.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.caption.copyWith(color: cs.textTertiary),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
+      ),
+    );
+  }
+
+  /// 영상과 가사 출처 버전 길이가 다를 때 표시하는 안내.
+  Widget _buildMismatchHint(AppColorScheme cs) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: cs.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: AppSizes.iconSm, color: cs.warning),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              '영상과 가사 기준 음원의 길이가 달라요. 어긋나면 지금 불리는 줄을 길게 눌러 맞추세요.',
+              style: AppTextStyles.caption.copyWith(color: cs.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatOffset(int ms) {
+    final sign = ms >= 0 ? '+' : '−';
+    return '$sign${(ms.abs() / 1000).toStringAsFixed(1)}초';
   }
 
   /// 가사 미발견 상태 UI.
@@ -89,34 +277,26 @@ class LyricsWidget extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             Text(
               '가사를 찾을 수 없습니다',
-              style: TextStyle(
-                color: cs.textSecondary,
-                fontSize: 15,
-              ),
+              style: TextStyle(color: cs.textSecondary, fontSize: 15),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               '이 곡의 가사 정보가 아직 등록되지 않았습니다',
-              style: TextStyle(
-                color: cs.textTertiary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: cs.textTertiary, fontSize: 13),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.lg),
             TextButton.icon(
               onPressed: () {
-                final track =
-                    context.read<PlayerProvider>().currentTrack;
+                final player = context.read<PlayerProvider>();
+                final track = player.currentTrack;
                 if (track != null) {
-                  provider.retryLyrics(track);
+                  provider.retryLyrics(track, duration: player.duration);
                 }
               },
               icon: const Icon(Icons.refresh, size: 18),
               label: const Text('다시 검색'),
-              style: TextButton.styleFrom(
-                foregroundColor: cs.textSecondary,
-              ),
+              style: TextButton.styleFrom(foregroundColor: cs.textSecondary),
             ),
           ],
         ),
@@ -149,6 +329,32 @@ class LyricsWidget extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 싱크 미세 조정 버튼.
+class _AdjustButton extends StatelessWidget {
+  /// 버튼 라벨.
+  final String label;
+
+  /// 탭 콜백.
+  final VoidCallback onTap;
+
+  const _AdjustButton({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = AppColorScheme.of(context);
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: cs.textPrimary,
+        side: BorderSide(color: cs.border),
+        minimumSize: const Size(72, AppSizes.touchTarget - 8),
+        visualDensity: VisualDensity.compact,
+      ),
+      child: Text(label),
     );
   }
 }

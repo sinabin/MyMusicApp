@@ -85,9 +85,9 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _onDownloadTap(VideoInfo info) async {
     final downloadProvider = context.read<DownloadProvider>();
     if (downloadProvider.status.isActive) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A download is already in progress')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('다운로드가 이미 진행 중입니다')));
       return;
     }
     await _performDownload(info);
@@ -96,7 +96,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _performDownload(VideoInfo searchResult) async {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Preparing download...'),
+        content: Text('다운로드 준비 중...'),
         duration: Duration(seconds: 1),
       ),
     );
@@ -104,8 +104,9 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       // 전체 메타데이터 조회 (Home 화면의 VideoInfoProvider를 건드리지 않음)
       final youtubeService = context.read<YouTubeService>();
-      final videoInfo =
-          await youtubeService.fetchVideoInfo(searchResult.videoId);
+      final videoInfo = await youtubeService.fetchVideoInfo(
+        searchResult.videoId,
+      );
 
       if (!mounted) return;
 
@@ -123,8 +124,11 @@ class _SearchScreenState extends State<SearchScreen> {
         // startDownload는 실패 시에도 예외 없이 null 반환 → 상태로 실패 여부 판별.
         final errorMsg = downloadProvider.lastErrorMessage;
         if (errorMsg != null && mounted) {
-          DownloadFailureSnackBar.show(context,
-              title: videoInfo.title, message: errorMsg);
+          DownloadFailureSnackBar.show(
+            context,
+            title: videoInfo.title,
+            message: errorMsg,
+          );
         }
         return;
       }
@@ -133,9 +137,9 @@ class _SearchScreenState extends State<SearchScreen> {
       historyProvider.addItem(item);
       recommendationProvider.invalidateCache();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved: ${item.fileName}')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('저장됨: ${item.fileName}')));
       }
     } catch (e) {
       if (mounted) {
@@ -171,9 +175,9 @@ class _SearchScreenState extends State<SearchScreen> {
     } catch (e) {
       if (mounted) {
         final msg = e is AppException ? e.userMessage : 'Streaming failed';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
       }
     } finally {
       if (mounted) setState(() => _streamingVideoId = null);
@@ -181,9 +185,19 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _showDownloadSheet(VideoInfo info) {
+    final search = context.read<SearchProvider>();
+    final alternative = search.syncedAlternativeFor(info);
     DownloadConfirmSheet.show(
       context,
       videoInfo: info,
+      hasSyncedLyrics: search.metaOf(info.videoId).hasSyncedLyrics,
+      syncedAlternative: alternative,
+      onDownloadAlternative: alternative == null
+          ? null
+          : () {
+              Navigator.of(context).pop();
+              _onDownloadTap(alternative);
+            },
       onDownload: () {
         Navigator.of(context).pop();
         _onDownloadTap(info);
@@ -215,7 +229,12 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             // 검색바
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
               child: _buildSearchBar(cs),
             ),
             // 결과 영역
@@ -315,9 +334,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildLoadingState(AppColorScheme cs) {
-    return Center(
-      child: CircularProgressIndicator(color: cs.primary),
-    );
+    return Center(child: CircularProgressIndicator(color: cs.primary));
   }
 
   Widget _buildErrorState(AppColorScheme cs, String error) {
@@ -339,10 +356,7 @@ class _SearchScreenState extends State<SearchScreen> {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: AppSpacing.lg),
-            TextButton(
-              onPressed: _onSearch,
-              child: const Text('Retry'),
-            ),
+            TextButton(onPressed: _onSearch, child: const Text('Retry')),
           ],
         ),
       ),
@@ -378,8 +392,7 @@ class _SearchScreenState extends State<SearchScreen> {
         return ListView.builder(
           controller: _scrollController,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          itemCount:
-              provider.results.length + (provider.isLoadingMore ? 1 : 0),
+          itemCount: provider.results.length + (provider.isLoadingMore ? 1 : 0),
           itemBuilder: (context, index) {
             if (index == provider.results.length) {
               return Padding(
@@ -404,10 +417,16 @@ class _SearchScreenState extends State<SearchScreen> {
               isDownloading: isThisDownloading,
               isStreamLoading: _streamingVideoId == result.videoId,
               downloadDisabled: isActive && !isThisDownloading,
+              meta: provider.metaOf(result.videoId),
             ).animate().fadeIn(
-                  duration: AppDurations.fast,
-                  delay: Duration(milliseconds: (index * AppDurations.staggerFastMs).clamp(0, AppDurations.staggerMaxMs)),
-                );
+              duration: AppDurations.fast,
+              delay: Duration(
+                milliseconds: (index * AppDurations.staggerFastMs).clamp(
+                  0,
+                  AppDurations.staggerMaxMs,
+                ),
+              ),
+            );
           },
         );
       },

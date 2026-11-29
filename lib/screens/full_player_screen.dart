@@ -70,9 +70,22 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   void _toggleLyrics(DownloadItem track) {
     HapticFeedback.selectionClick();
     setState(() => _isLyricsVisible = !_isLyricsVisible);
-    if (_isLyricsVisible) {
-      context.read<LyricsProvider>().loadLyrics(track);
-    }
+    if (_isLyricsVisible) _loadLyrics(track);
+  }
+
+  /// [track] 가사 로드. 재생 길이를 함께 넘겨 길이가 맞는 가사 버전 선택.
+  void _loadLyrics(DownloadItem track) {
+    final duration = context.read<PlayerProvider>().duration;
+    context.read<LyricsProvider>().loadLyrics(track, duration: duration);
+  }
+
+  /// 가사 표시 중 곡이 바뀌면 새 곡 가사로 교체.
+  void _syncLyricsWithTrack(DownloadItem track) {
+    if (!_isLyricsVisible) return;
+    if (context.read<LyricsProvider>().currentVideoId == track.videoId) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadLyrics(track);
+    });
   }
 
   @override
@@ -121,6 +134,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
             );
           }
 
+          _syncLyricsWithTrack(track);
+
           final title = track.fileName.endsWith('.m4a')
               ? track.fileName.substring(0, track.fileName.length - 4)
               : track.fileName;
@@ -138,7 +153,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
               SafeArea(
                 child: Column(
                   children: [
-                    const SizedBox(height: kToolbarHeight),
+                    // extendBodyBehindAppBar로 SafeArea 상단 여백에 AppBar 높이가 이미 포함됨.
                     if (_isLyricsVisible) ...[
                       const SizedBox(height: AppSpacing.sm),
                       const Expanded(
@@ -204,10 +219,11 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                               children: [
                                 Text(
                                   title,
-                                  maxLines: 2,
+                                  // 가사 표시 중에는 가사 영역 확보를 위해 한 줄로 축소
+                                  maxLines: _isLyricsVisible ? 1 : 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTextStyles.titleLarge.copyWith(
-                                    fontSize: 22,
+                                    fontSize: _isLyricsVisible ? 18 : 22,
                                     letterSpacing: -0.3,
                                   ),
                                 ),

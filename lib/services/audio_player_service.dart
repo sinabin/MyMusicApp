@@ -25,11 +25,10 @@ class AudioPlayerService {
   StreamSubscription<Duration?>? _durationSub;
 
   /// 캐싱된 재생 여부 스트림. getter 호출마다 새 스트림 생성 방지.
-  late final Stream<bool> _playingStream =
-      _handler.player.playerStateStream.map(
+  late final Stream<bool> _playingStream = _handler.player.playerStateStream
+      .map(
         (state) =>
-            state.playing &&
-            state.processingState != ProcessingState.completed,
+            state.playing && state.processingState != ProcessingState.completed,
       );
 
   AudioPlayerService(this._handler) {
@@ -44,6 +43,9 @@ class AudioPlayerService {
 
   /// 재생 여부 스트림.
   Stream<bool> get playingStream => _playingStream;
+
+  /// 현재 재생 위치. 마지막 플랫폼 갱신 이후 경과 시간을 보간한 값으로 프레임 단위 조회에 적합.
+  Duration get livePosition => _handler.player.position;
 
   /// 현재 재생 위치 스트림.
   Stream<Duration> get positionStream => _handler.player.positionStream;
@@ -65,13 +67,9 @@ class AudioPlayerService {
   /// 스트리밍 항목은 파일 검증을 건너뛰고, 로컬 파일은 존재 여부 확인.
   /// [setAudioSource] 후 명시적으로 [QueueState]를 발행하여
   /// [currentIndexStream]의 distinct 필터로 인한 누락을 방지.
-  Future<void> playQueue(
-    List<DownloadItem> items, {
-    int startIndex = 0,
-  }) async {
+  Future<void> playQueue(List<DownloadItem> items, {int startIndex = 0}) async {
     final validItems = items
-        .where((item) =>
-            item.isStreaming || File(item.filePath).existsSync())
+        .where((item) => item.isStreaming || File(item.filePath).existsSync())
         .toList();
     if (validItems.isEmpty) return;
 
@@ -216,15 +214,15 @@ class AudioPlayerService {
   }
 
   void _emitQueueState(int index) {
-    _queueStateController
-        .add(QueueState(queue: List.unmodifiable(_queue), currentIndex: index));
+    _queueStateController.add(
+      QueueState(queue: List.unmodifiable(_queue), currentIndex: index),
+    );
   }
 
   /// 현재 just_audio 인덱스를 기반으로 [QueueState] 발행.
   void _emitCurrentQueueState() {
     final index = _handler.player.currentIndex ?? -1;
-    final safeIndex =
-        (index >= 0 && index < _queue.length) ? index : -1;
+    final safeIndex = (index >= 0 && index < _queue.length) ? index : -1;
     _emitQueueState(safeIndex);
   }
 
@@ -239,8 +237,8 @@ class AudioPlayerService {
       artist: item.artistName ?? item.channelName ?? '',
       artUri: item.thumbnailUrl != null
           ? (item.thumbnailUrl!.startsWith('/')
-              ? Uri.file(item.thumbnailUrl!)
-              : Uri.parse(item.thumbnailUrl!))
+                ? Uri.file(item.thumbnailUrl!)
+                : Uri.parse(item.thumbnailUrl!))
           : null,
       duration: item.duration,
     );
