@@ -48,6 +48,19 @@ class LyricsDb {
     await cache.save();
   }
 
+  /// [videoId] 캐시의 자동 보정 상태 [status]와 적용값 [autoOffsetMs] 갱신. 캐시가 없으면 무시.
+  Future<void> updateAutoSync(
+    String videoId, {
+    required int status,
+    required int autoOffsetMs,
+  }) async {
+    final cache = getByVideoId(videoId);
+    if (cache == null) return;
+    cache.autoSyncStatus = status;
+    cache.autoOffsetMs = autoOffsetMs;
+    await cache.save();
+  }
+
   /// [videoId]에 해당하는 캐시 삭제.
   Future<void> deleteByVideoId(String videoId) async {
     final entries = box.values.where((e) => e.videoId == videoId).toList();

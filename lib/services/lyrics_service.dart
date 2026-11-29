@@ -22,11 +22,19 @@ class LyricsResult {
   /// 곡별 사용자 싱크 보정값(밀리초).
   final int offsetMs;
 
+  /// 싱크 자동 보정 상태 인덱스. 미시도는 0.
+  final int autoSyncStatus;
+
+  /// 자동 보정으로 적용한 오프셋(밀리초).
+  final int autoOffsetMs;
+
   const LyricsResult({
     this.plain,
     this.synced,
     this.sourceDurationSec,
     this.offsetMs = 0,
+    this.autoSyncStatus = 0,
+    this.autoOffsetMs = 0,
   });
 
   /// 싱크 가사 보유 여부.
@@ -81,9 +89,7 @@ class LyricsService {
     bool forceRefresh = false,
   }) async {
     final cached = _db.getByVideoId(videoId);
-    final isCurrent =
-        cached != null &&
-        cached.schemaVersion >= LyricsCache.currentSchemaVersion;
+    final isCurrent = cached != null && cached.isUsable;
     if (!forceRefresh && isCurrent) {
       if (cached.notFound) return null;
       return LyricsResult(
@@ -91,6 +97,8 @@ class LyricsService {
         synced: cached.syncedLyrics,
         sourceDurationSec: cached.sourceDurationSec,
         offsetMs: cached.offsetMs,
+        autoSyncStatus: cached.autoSyncStatus,
+        autoOffsetMs: cached.autoOffsetMs,
       );
     }
 
@@ -132,6 +140,13 @@ class LyricsService {
   /// [videoId]의 싱크 보정값 [offsetMs] 영속 저장.
   Future<void> saveOffset(String videoId, int offsetMs) =>
       _db.updateOffset(videoId, offsetMs);
+
+  /// [videoId]의 자동 보정 상태 [status]와 적용값 [autoOffsetMs] 영속 저장.
+  Future<void> saveAutoSync(
+    String videoId, {
+    required int status,
+    required int autoOffsetMs,
+  }) => _db.updateAutoSync(videoId, status: status, autoOffsetMs: autoOffsetMs);
 
   /// 검색어 [query]로 LRCLIB 카탈로그를 조회하여 싱크 가사가 있는 곡 목록 반환.
   ///
@@ -474,6 +489,14 @@ class LyricsService {
         )
         // 중국어 괄호
         .replaceAll(RegExp(r'【.*?】'), '')
+        // 나머지 대괄호 태그 전부 — 파일명 저장 시 "/"가 "_"로 바뀐
+        // "[Han_Rom_Eng_가사]" 같은 변형 태그까지 제거
+        .replaceAll(RegExp(r'\[[^\]]*\]'), '')
+        // 단독 Lyrics·Lyric Video 표기
+        .replaceAll(
+          RegExp(r'\b(lyric video|lyrics?)\b', caseSensitive: false),
+          '',
+        )
         // 단독 MV/M/V (괄호 없이 단어 끝에 위치)
         .replaceAll(RegExp(r'\s+(?:MV|M/V)\s*$', caseSensitive: false), '')
         // feat./ft. 구문 제거

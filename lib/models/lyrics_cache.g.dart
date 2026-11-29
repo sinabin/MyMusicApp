@@ -27,13 +27,15 @@ class LyricsCacheAdapter extends TypeAdapter<LyricsCache> {
       sourceDurationSec: fields[7] as double?,
       offsetMs: fields[8] == null ? 0 : fields[8] as int,
       schemaVersion: fields[9] == null ? 1 : fields[9] as int,
+      autoSyncStatus: fields[10] == null ? 0 : fields[10] as int,
+      autoOffsetMs: fields[11] == null ? 0 : fields[11] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, LyricsCache obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(12)
       ..writeByte(0)
       ..write(obj.videoId)
       ..writeByte(1)
@@ -53,7 +55,11 @@ class LyricsCacheAdapter extends TypeAdapter<LyricsCache> {
       ..writeByte(8)
       ..write(obj.offsetMs)
       ..writeByte(9)
-      ..write(obj.schemaVersion);
+      ..write(obj.schemaVersion)
+      ..writeByte(10)
+      ..write(obj.autoSyncStatus)
+      ..writeByte(11)
+      ..write(obj.autoOffsetMs);
   }
 
   @override

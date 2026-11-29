@@ -8,8 +8,19 @@ part 'lyrics_cache.g.dart';
 /// [LyricsDb]를 통해 영속 저장. [LyricsService]에서 캐시 우선 조회.
 @HiveType(typeId: 4)
 class LyricsCache extends HiveObject {
-  /// 현재 캐시 스키마 버전. 이보다 낮은 항목은 싱크 가사 확보를 위해 1회 재조회.
-  static const int currentSchemaVersion = 2;
+  /// 현재 캐시 스키마 버전.
+  ///
+  /// 1: 싱크 가사 도입 이전 → 싱크 가사 확보를 위해 1회 재조회.
+  /// 2: 제목 정리 개선 이전 → "가사 없음" 항목만 1회 재조회.
+  static const int currentSchemaVersion = 3;
+
+  /// "가사 없음" 결과를 신뢰할 수 있는 최소 스키마 버전.
+  static const int notFoundTrustedSince = 3;
+
+  /// 재조회 없이 그대로 사용할 수 있는 캐시인지 여부.
+  bool get isUsable =>
+      schemaVersion >= notFoundTrustedSince ||
+      (schemaVersion >= 2 && !notFound);
 
   /// 조회 키 (videoId).
   @HiveField(0)
@@ -51,6 +62,14 @@ class LyricsCache extends HiveObject {
   @HiveField(9)
   final int schemaVersion;
 
+  /// 싱크 자동 보정 상태 ([AutoSyncStatus.index]). 미시도는 0.
+  @HiveField(10)
+  int autoSyncStatus;
+
+  /// 자동 보정으로 적용한 오프셋(밀리초).
+  @HiveField(11)
+  int autoOffsetMs;
+
   LyricsCache({
     required this.videoId,
     this.trackName,
@@ -62,5 +81,7 @@ class LyricsCache extends HiveObject {
     this.sourceDurationSec,
     this.offsetMs = 0,
     this.schemaVersion = currentSchemaVersion,
+    this.autoSyncStatus = 0,
+    this.autoOffsetMs = 0,
   }) : cachedAt = cachedAt ?? DateTime.now();
 }

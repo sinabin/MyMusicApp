@@ -6,13 +6,37 @@ import 'package:flutter/foundation.dart';
 import '../models/download_item.dart';
 import '../models/lyric_line.dart';
 import '../services/lyrics_service.dart';
+import '../services/silence_analyzer.dart';
+import '../utils/auto_sync_estimator.dart';
 import '../utils/lrc_parser.dart';
+
+/// 싱크 자동 보정 진행 상태.
+///
+/// 인덱스를 [LyricsCache.autoSyncStatus]에 저장하므로 순서 변경 금지.
+enum AutoSyncStatus {
+  /// 아직 시도하지 않음.
+  none,
+
+  /// 분석 중 (저장하지 않음).
+  running,
+
+  /// 보정 적용 완료.
+  applied,
+
+  /// 무음으로 판별할 수 없음 (MV 드라마 인트로 등).
+  failed,
+
+  /// 사용자가 자동 보정을 되돌림.
+  reverted,
+}
 
 /// 가사 상태와 싱크 보정을 관리하는 Provider.
 ///
 /// [LyricsService]에 조회를 위임하고, 싱크 가사를 [LrcParser]로 파싱해 [lines]로 노출.
 /// 곡별 사용자 보정값과 블루투스 출력 지연을 합산해 [lyricTimeAt]으로
 /// 재생 위치를 가사 시각으로 변환. [SyncedLyricsView]가 구독.
+/// 영상과 가사 출처 길이가 다르면 [SilenceAnalyzer]·[AutoSyncEstimator]로
+/// 앞뒤 여백을 판별해 보정값을 1회 자동 적용.
 class LyricsProvider extends ChangeNotifier {
   final LyricsService _service;
 
@@ -31,6 +55,9 @@ class LyricsProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _notFound = false;
   String? _currentVideoId;
+  String? _filePath;
+  AutoSyncStatus _autoSyncStatus = AutoSyncStatus.none;
+  int _autoOffsetMs = 0;
   StreamSubscription<AudioDevicesChangedEvent>? _devicesSub;
   bool _disposed = false;
 
@@ -57,6 +84,16 @@ class LyricsProvider extends ChangeNotifier {
 
   /// 현재 가사를 불러온 곡의 videoId.
   String? get currentVideoId => _currentVideoId;
+
+  /// 싱크 자동 보정 상태.
+  AutoSyncStatus get autoSyncStatus => _autoSyncStatus;
+
+  /// 자동 보정으로 적용한 오프셋(밀리초).
+  int get autoOffsetMs => _autoOffsetMs;
+
+  /// 자동 보정 가능 여부. 기기에 저장된 파일과 가사 출처 길이가 있어야 함.
+  bool get canAutoSync =>
+      isSynced && _filePath != null && _sourceDurationSec != null;
 
   /// 곡별 사용자 싱크 보정값(밀리초). 양수면 가사를 늦게 표시.
   int get offsetMs => _offsetMs;
@@ -128,6 +165,11 @@ class LyricsProvider extends ChangeNotifier {
   }) async {
     _currentVideoId = track.videoId;
     _trackDuration = _validDuration(duration) ?? track.duration;
+    _filePath = track.isStreaming || track.filePath.isEmpty
+        ? null
+        : track.filePath;
+    _autoSyncStatus = AutoSyncStatus.none;
+    _autoOffsetMs = 0;
     _isLoading = true;
     _notFound = false;
     _plain = null;
@@ -162,6 +204,14 @@ class LyricsProvider extends ChangeNotifier {
         _lines = (parsed?.isNotEmpty ?? false) ? parsed : null;
         _sourceDurationSec = result.sourceDurationSec;
         _offsetMs = result.offsetMs;
+        final status = result.autoSyncStatus;
+        _autoSyncStatus =
+            status >= 0 &&
+                status < AutoSyncStatus.values.length &&
+                status != AutoSyncStatus.running.index
+            ? AutoSyncStatus.values[status]
+            : AutoSyncStatus.none;
+        _autoOffsetMs = result.autoOffsetMs;
         _notFound = _plain == null && _lines == null;
       }
     } catch (e) {
@@ -173,6 +223,76 @@ class LyricsProvider extends ChangeNotifier {
         if (!_disposed) notifyListeners();
       }
     }
+    _maybeAutoSync();
+  }
+
+  /// 길이 불일치·보정 없음·미시도 상태면 자동 보정 1회 실행.
+  void _maybeAutoSync() {
+    if (!mayBeOutOfSync || _offsetMs != 0) return;
+    if (_autoSyncStatus != AutoSyncStatus.none || !canAutoSync) return;
+    runAutoSync();
+  }
+
+  /// 앞뒤 무음을 분석해 싱크 보정값을 자동 적용.
+  ///
+  /// 판별되면 [AutoSyncStatus.applied]와 함께 보정값을 저장하고,
+  /// 무음이 아닌 인트로처럼 판별할 수 없으면 [AutoSyncStatus.failed]로 기록.
+  Future<void> runAutoSync() async {
+    final videoId = _currentVideoId;
+    final path = _filePath;
+    final source = _sourceDurationSec;
+    if (videoId == null || path == null || source == null) return;
+    if (_autoSyncStatus == AutoSyncStatus.running) return;
+
+    _autoSyncStatus = AutoSyncStatus.running;
+    notifyListeners();
+
+    final profile = await SilenceAnalyzer.measure(path);
+    if (_disposed || _currentVideoId != videoId) return;
+
+    // 영상 메타데이터보다 실제 파일 길이가 정확하므로 측정값 우선 사용
+    final estimated = profile == null
+        ? null
+        : AutoSyncEstimator.estimate(
+            videoDuration: profile.duration,
+            sourceDurationSec: source,
+            silence: profile,
+          );
+    debugPrint(
+      '[LyricsProvider] Auto sync: lead=${profile?.leading} '
+      'trail=${profile?.trailing} file=${profile?.duration} '
+      'source=${source}s -> $estimated',
+    );
+
+    if (estimated == null) {
+      _autoSyncStatus = AutoSyncStatus.failed;
+      _autoOffsetMs = 0;
+    } else {
+      _autoSyncStatus = AutoSyncStatus.applied;
+      _autoOffsetMs = estimated;
+      _offsetMs = estimated.clamp(-60000, 60000);
+      await _service.saveOffset(videoId, _offsetMs);
+    }
+    await _service.saveAutoSync(
+      videoId,
+      status: _autoSyncStatus.index,
+      autoOffsetMs: _autoOffsetMs,
+    );
+    if (!_disposed && _currentVideoId == videoId) notifyListeners();
+  }
+
+  /// 자동 보정을 되돌려 보정값을 0으로 복원.
+  Future<void> undoAutoSync() async {
+    final videoId = _currentVideoId;
+    if (videoId == null) return;
+    _autoSyncStatus = AutoSyncStatus.reverted;
+    await setOffset(0);
+    await _service.saveAutoSync(
+      videoId,
+      status: _autoSyncStatus.index,
+      autoOffsetMs: _autoOffsetMs,
+    );
+    notifyListeners();
   }
 
   /// 가사 상태 초기화.
@@ -182,6 +302,9 @@ class LyricsProvider extends ChangeNotifier {
     _lines = null;
     _sourceDurationSec = null;
     _trackDuration = null;
+    _filePath = null;
+    _autoSyncStatus = AutoSyncStatus.none;
+    _autoOffsetMs = 0;
     _offsetMs = 0;
     _isLoading = false;
     _notFound = false;

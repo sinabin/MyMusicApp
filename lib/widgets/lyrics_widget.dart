@@ -54,8 +54,7 @@ class _LyricsWidgetState extends State<LyricsWidget> {
               children: [
                 _buildSyncHeader(cs, provider),
                 if (_showAdjust) _buildAdjustBar(cs, provider),
-                if (provider.mayBeOutOfSync && provider.offsetMs == 0)
-                  _buildMismatchHint(cs),
+                ?_buildSyncBanner(cs, provider),
                 Expanded(
                   child: SyncedLyricsView(
                     lines: lines,
@@ -263,28 +262,103 @@ class _LyricsWidgetState extends State<LyricsWidget> {
     );
   }
 
-  /// 영상과 가사 출처 버전 길이가 다를 때 표시하는 안내.
-  Widget _buildMismatchHint(AppColorScheme cs) {
+  /// 싱크 자동 보정 상태·길이 불일치 안내 배너. 표시할 내용이 없으면 null.
+  ///
+  /// 분석 중 → 진행 표시, 자동 보정 적용 → 결과와 되돌리기,
+  /// 길이 불일치(보정 없음) → 안내와 "자동 맞추기" 버튼(판별 실패 시 수동 보정 안내).
+  Widget? _buildSyncBanner(AppColorScheme cs, LyricsProvider provider) {
+    final status = provider.autoSyncStatus;
+
+    if (status == AutoSyncStatus.running) {
+      return _banner(
+        cs,
+        color: cs.primaryLight,
+        leading: SizedBox.square(
+          dimension: AppSizes.iconSm,
+          child: CircularProgressIndicator(
+            strokeWidth: AppSizes.strokeWidth,
+            color: cs.primaryLight,
+          ),
+        ),
+        message: '음원 앞뒤 여백을 분석해 싱크를 맞추는 중…',
+      );
+    }
+
+    // 자동 보정이 적용된 상태 (사용자가 이후 직접 바꾸지 않은 경우만)
+    if (status == AutoSyncStatus.applied &&
+        provider.autoOffsetMs != 0 &&
+        provider.offsetMs == provider.autoOffsetMs) {
+      return _banner(
+        cs,
+        color: cs.success,
+        icon: Icons.auto_fix_high,
+        message:
+            '앞부분 여백 ${(provider.autoOffsetMs / 1000).toStringAsFixed(1)}초를 '
+            '자동으로 보정했어요',
+        action: TextButton(
+          onPressed: provider.undoAutoSync,
+          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+          child: const Text('되돌리기'),
+        ),
+      );
+    }
+
+    final unresolved =
+        provider.mayBeOutOfSync &&
+        provider.offsetMs == 0 &&
+        status != AutoSyncStatus.applied;
+    if (!unresolved) return null;
+
+    final failed = status == AutoSyncStatus.failed;
+    return _banner(
+      cs,
+      color: cs.warning,
+      icon: Icons.info_outline,
+      message: failed
+          ? '여백이 무음이 아니라 자동으로 맞추지 못했어요. 지금 불리는 줄을 길게 눌러 맞추세요.'
+          : '영상과 가사 기준 음원의 길이가 달라요. 어긋나면 지금 불리는 줄을 길게 눌러 맞추세요.',
+      action: !failed && provider.canAutoSync
+          ? TextButton(
+              onPressed: provider.runAutoSync,
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              child: const Text('자동 맞추기'),
+            )
+          : null,
+    );
+  }
+
+  /// 가사 패널 상단 안내 배너 공통 레이아웃.
+  Widget _banner(
+    AppColorScheme cs, {
+    required Color color,
+    required String message,
+    IconData? icon,
+    Widget? leading,
+    Widget? action,
+  }) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        action == null ? AppSpacing.md : AppSpacing.xs,
+        AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: cs.warning.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline, size: AppSizes.iconSm, color: cs.warning),
+          leading ?? Icon(icon, size: AppSizes.iconSm, color: color),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              '영상과 가사 기준 음원의 길이가 달라요. 어긋나면 지금 불리는 줄을 길게 눌러 맞추세요.',
+              message,
               style: AppTextStyles.caption.copyWith(color: cs.textSecondary),
             ),
           ),
+          ?action,
         ],
       ),
     );
