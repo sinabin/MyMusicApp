@@ -19,6 +19,7 @@ import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/lyrics_widget.dart';
 import '../widgets/seek_bar.dart';
@@ -40,6 +41,9 @@ class FullPlayerScreen extends StatefulWidget {
 
 class _FullPlayerScreenState extends State<FullPlayerScreen> {
   bool _isLyricsVisible = false;
+
+  /// 가사 확대 모드 여부. 가사 영역을 넓히고 플레이어를 컴팩트 바로 축소.
+  bool _isLyricsExpanded = false;
 
   @override
   void initState() {
@@ -69,8 +73,17 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   /// 가사 표시 토글. 표시로 전환될 때 [track]의 가사 로드.
   void _toggleLyrics(DownloadItem track) {
     HapticFeedback.selectionClick();
-    setState(() => _isLyricsVisible = !_isLyricsVisible);
+    setState(() {
+      _isLyricsVisible = !_isLyricsVisible;
+      if (!_isLyricsVisible) _isLyricsExpanded = false;
+    });
     if (_isLyricsVisible) _loadLyrics(track);
+  }
+
+  /// 가사 확대 모드 전환.
+  void _toggleLyricsExpanded() {
+    HapticFeedback.selectionClick();
+    setState(() => _isLyricsExpanded = !_isLyricsExpanded);
   }
 
   /// [track] 가사 로드. 재생 길이를 함께 넘겨 길이가 맞는 가사 버전 선택.
@@ -92,172 +105,363 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   Widget build(BuildContext context) {
     final cs = AppColorScheme.of(context);
 
-    return Scaffold(
-      backgroundColor: cs.scaffoldBackground,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        centerTitle: true,
-        leading: IconButton(
-          tooltip: '플레이어 닫기',
-          icon: const Icon(Icons.keyboard_arrow_down, size: AppSizes.iconXl),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          '지금 재생 중',
-          style: AppTextStyles.overline.copyWith(
-            color: cs.textSecondary,
-            fontSize: 12,
-            letterSpacing: 1.2,
+    return PopScope(
+      canPop: !_isLyricsExpanded,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _toggleLyricsExpanded();
+      },
+      child: Scaffold(
+        backgroundColor: cs.scaffoldBackground,
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          centerTitle: true,
+          leading: IconButton(
+            tooltip: '플레이어 닫기',
+            icon: const Icon(Icons.keyboard_arrow_down, size: AppSizes.iconXl),
+            onPressed: () => Navigator.pop(context),
           ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: '차량 모드',
-            icon: Icon(Icons.directions_car_outlined, color: cs.textSecondary),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CarModeScreen()),
+          title: Text(
+            '지금 재생 중',
+            style: AppTextStyles.overline.copyWith(
+              color: cs.textSecondary,
+              fontSize: 12,
+              letterSpacing: 1.2,
             ),
           ),
-        ],
-      ),
-      body: Selector<PlayerProvider, DownloadItem?>(
-        selector: (_, p) => p.currentTrack,
-        builder: (context, track, _) {
-          if (track == null) {
-            return Center(
-              child: Text(
-                '재생 중인 곡이 없습니다',
-                style: TextStyle(color: cs.textTertiary),
+          actions: [
+            IconButton(
+              tooltip: '차량 모드',
+              icon: Icon(
+                Icons.directions_car_outlined,
+                color: cs.textSecondary,
               ),
-            );
-          }
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CarModeScreen()),
+              ),
+            ),
+          ],
+        ),
+        body: Selector<PlayerProvider, DownloadItem?>(
+          selector: (_, p) => p.currentTrack,
+          builder: (context, track, _) {
+            if (track == null) {
+              return Center(
+                child: Text(
+                  '재생 중인 곡이 없습니다',
+                  style: TextStyle(color: cs.textTertiary),
+                ),
+              );
+            }
 
-          _syncLyricsWithTrack(track);
+            _syncLyricsWithTrack(track);
 
-          final title = track.fileName.endsWith('.m4a')
-              ? track.fileName.substring(0, track.fileName.length - 4)
-              : track.fileName;
-          final artist = track.artistName ?? track.channelName ?? '';
+            final title = track.fileName.endsWith('.m4a')
+                ? track.fileName.substring(0, track.fileName.length - 4)
+                : track.fileName;
+            final artist = track.artistName ?? track.channelName ?? '';
 
-          final screenWidth = MediaQuery.of(context).size.width;
-          final artPadding = screenWidth > 400
-              ? AppSpacing.hero
-              : AppSpacing.xxl;
+            final screenWidth = MediaQuery.of(context).size.width;
+            final artPadding = screenWidth > 400
+                ? AppSpacing.hero
+                : AppSpacing.xxl;
 
-          return Stack(
-            children: [
-              // 앰비언트 배경 — 앨범아트를 크게 블러 처리해 곡마다 다른 분위기 연출
-              Positioned.fill(child: _buildAmbientBackdrop(context, track, cs)),
-              SafeArea(
-                child: Column(
-                  children: [
-                    // extendBodyBehindAppBar로 SafeArea 상단 여백에 AppBar 높이가 이미 포함됨.
-                    if (_isLyricsVisible) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      const Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: AppSpacing.xxl,
-                          ),
-                          child: LyricsWidget(),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                    ] else ...[
-                      // 남은 높이 안에서 정사각형으로 축소 — 큰 글꼴·작은 화면에서도 오버플로 방지
-                      Expanded(
-                        child: Center(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              artPadding,
-                              AppSpacing.lg,
-                              artPadding,
-                              AppSpacing.xxl,
+            return Stack(
+              children: [
+                // 앰비언트 배경 — 앨범아트를 크게 블러 처리해 곡마다 다른 분위기 연출
+                Positioned.fill(
+                  child: _buildAmbientBackdrop(context, track, cs),
+                ),
+                SafeArea(
+                  child: Column(
+                    children: [
+                      // extendBodyBehindAppBar로 SafeArea 상단 여백에 AppBar 높이가 이미 포함됨.
+                      if (_isLyricsVisible) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Expanded(
+                          child: AnimatedPadding(
+                            duration: AppDurations.normal,
+                            curve: Curves.easeOutCubic,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: _isLyricsExpanded
+                                  ? AppSpacing.md
+                                  : AppSpacing.xxl,
                             ),
-                            child: AspectRatio(
-                              aspectRatio: 1,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusLg,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.35,
-                                      ),
-                                      blurRadius: 32,
-                                      offset: const Offset(0, 16),
+                            child: LyricsWidget(
+                              expanded: _isLyricsExpanded,
+                              onToggleExpand: _toggleLyricsExpanded,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: _isLyricsExpanded
+                              ? AppSpacing.sm
+                              : AppSpacing.xl,
+                        ),
+                      ] else ...[
+                        // 남은 높이 안에서 정사각형으로 축소 — 큰 글꼴·작은 화면에서도 오버플로 방지
+                        Expanded(
+                          child: Center(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                artPadding,
+                                AppSpacing.lg,
+                                artPadding,
+                                AppSpacing.xxl,
+                              ),
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusLg,
                                     ),
-                                  ],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusLg,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                        blurRadius: 32,
+                                        offset: const Offset(0, 16),
+                                      ),
+                                    ],
                                   ),
-                                  child: _buildAlbumArt(context, track, cs),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusLg,
+                                    ),
+                                    child: _buildAlbumArt(context, track, cs),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                    // 곡 정보 + 좋아요
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        left: AppSpacing.xxl,
-                        right: AppSpacing.md,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  // 가사 표시 중에는 가사 영역 확보를 위해 한 줄로 축소
-                                  maxLines: _isLyricsVisible ? 1 : 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyles.titleLarge.copyWith(
-                                    fontSize: _isLyricsVisible ? 18 : 22,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                if (artist.isNotEmpty) ...[
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyles.subtitle.copyWith(
-                                      color: cs.textSecondary,
+                      ],
+                      AnimatedSize(
+                        duration: AppDurations.normal,
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.bottomCenter,
+                        child: _isLyricsExpanded
+                            ? _buildCompactPlayer(
+                                context,
+                                track,
+                                title,
+                                artist,
+                                cs,
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // 곡 정보 + 좋아요
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: AppSpacing.xxl,
+                                      right: AppSpacing.md,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                title,
+                                                // 가사 표시 중에는 가사 영역 확보를 위해 한 줄로 축소
+                                                maxLines: _isLyricsVisible
+                                                    ? 1
+                                                    : 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTextStyles.titleLarge
+                                                    .copyWith(
+                                                      fontSize: _isLyricsVisible
+                                                          ? 18
+                                                          : 22,
+                                                      letterSpacing: -0.3,
+                                                    ),
+                                              ),
+                                              if (artist.isNotEmpty) ...[
+                                                const SizedBox(
+                                                  height: AppSpacing.xs,
+                                                ),
+                                                Text(
+                                                  artist,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: AppTextStyles.subtitle
+                                                      .copyWith(
+                                                        color: cs.textSecondary,
+                                                      ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                        if (!track.isStreaming)
+                                          _buildFavoriteButton(track),
+                                      ],
                                     ),
                                   ),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  const SeekBar(fullSize: true),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  _buildControls(context),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildActionRow(context, track),
+                                  const SizedBox(height: AppSpacing.lg),
                                 ],
-                              ],
-                            ),
-                          ),
-                          if (!track.isStreaming) _buildFavoriteButton(track),
-                        ],
+                              ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const SeekBar(fullSize: true),
-                    const SizedBox(height: AppSpacing.sm),
-                    _buildControls(context),
-                    const SizedBox(height: AppSpacing.lg),
-                    _buildActionRow(context, track),
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 가사 확대 모드에서 표시하는 컴팩트 플레이어 바.
+  ///
+  /// 썸네일·곡명·진행 시간·얇은 진행 바와 이전/재생/다음, 가사 축소 버튼만 남겨
+  /// 가사 영역을 최대한 확보.
+  Widget _buildCompactPlayer(
+    BuildContext context,
+    DownloadItem track,
+    String title,
+    String artist,
+    AppColorScheme cs,
+  ) {
+    final player = context.read<PlayerProvider>();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: cs.surfaceVariant.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: cs.border.withValues(alpha: 0.6)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.xs,
+              AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                // 썸네일·곡 정보 탭 → 가사 축소 (버튼 영역과 탭 영역 분리)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggleLyricsExpanded,
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSm,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: _buildAlbumArt(context, track, cs),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Selector<PlayerProvider, (Duration, Duration)>(
+                                selector: (_, p) => (p.position, p.duration),
+                                builder: (context, d, _) => Text(
+                                  '${FormatUtils.duration(d.$1)} / '
+                                  '${FormatUtils.duration(d.$2)}'
+                                  '${artist.isNotEmpty ? ' · $artist' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: cs.textTertiary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '이전 곡',
+                  icon: const Icon(Icons.skip_previous_rounded),
+                  color: cs.textPrimary,
+                  onPressed: player.skipPrevious,
+                ),
+                Selector<PlayerProvider, bool>(
+                  selector: (_, p) => p.isPlaying,
+                  builder: (context, isPlaying, _) => IconButton.filled(
+                    tooltip: isPlaying ? '일시정지' : '재생',
+                    style: IconButton.styleFrom(
+                      backgroundColor: cs.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(
+                      isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      isPlaying ? player.pause() : player.resume();
+                    },
+                  ),
+                ),
+                IconButton(
+                  tooltip: '다음 곡',
+                  icon: const Icon(Icons.skip_next_rounded),
+                  color: cs.textPrimary,
+                  onPressed: player.skipNext,
+                ),
+              ],
+            ),
+          ),
+          // 얇은 진행 바 (하단 가장자리)
+          Selector<PlayerProvider, double>(
+            selector: (_, p) => p.duration.inMilliseconds > 0
+                ? (p.position.inMilliseconds / p.duration.inMilliseconds).clamp(
+                    0.0,
+                    1.0,
+                  )
+                : 0.0,
+            builder: (context, progress, _) => LinearProgressIndicator(
+              value: progress,
+              minHeight: 3,
+              backgroundColor: cs.border,
+              valueColor: AlwaysStoppedAnimation(cs.primaryLight),
+            ),
+          ),
+        ],
       ),
     );
   }

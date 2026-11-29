@@ -18,14 +18,26 @@ import '../utils/lrc_parser.dart';
 ///
 /// 매 프레임 [PlayerProvider.livePosition]을 읽어 [LyricsProvider.lyricTimeAt]으로
 /// 가사 시각을 구한 뒤 [LrcParser.indexAt]으로 현재 줄 탐색.
-/// 줄 탭 시 해당 위치로 이동, 길게 누르면 그 줄 기준으로 싱크 보정.
+/// [tapToSeek]이면 줄 탭 시 해당 위치로 이동, 아니면 탭을 확대 요청으로 전달.
+/// 길게 누르면 그 줄 기준으로 싱크 보정.
 /// 사용자가 직접 스크롤하면 자동 따라가기를 잠시 멈추고 복귀 버튼 표시.
 /// [LyricsWidget]에서 싱크 가사가 있을 때 사용.
 class SyncedLyricsView extends StatefulWidget {
   /// 표시할 싱크 가사 줄 목록.
   final List<LyricLine> lines;
 
-  const SyncedLyricsView({super.key, required this.lines});
+  /// true면 줄 탭 시 해당 위치로 이동. false면 탭을 [onRequestExpand]로 전달.
+  final bool tapToSeek;
+
+  /// [tapToSeek]가 false일 때 가사 영역 탭 시 호출 (확대 모드 진입).
+  final VoidCallback? onRequestExpand;
+
+  const SyncedLyricsView({
+    super.key,
+    required this.lines,
+    this.tapToSeek = true,
+    this.onRequestExpand,
+  });
 
   @override
   State<SyncedLyricsView> createState() => _SyncedLyricsViewState();
@@ -189,33 +201,43 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView>
               blendMode: BlendMode.dstIn,
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onScrollNotification,
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xl,
-                    vertical: edge,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var i = 0; i < _lines.length; i++)
-                        _LyricLineTile(
-                          key: _keys[i],
-                          line: _lines[i],
-                          state: i == _active
-                              ? _LineState.active
-                              : (i < _active
-                                    ? _LineState.past
-                                    : _LineState.upcoming),
-                          lyricTime: _lyricTime,
-                          nextTime: i + 1 < _lines.length
-                              ? _lines[i + 1].time
-                              : null,
-                          onTap: () => _seekTo(_lines[i]),
-                          onLongPress: () => _calibrate(_lines[i]),
-                        ),
-                    ],
+                // 줄 사이 빈 공간 탭도 확대 요청으로 처리 (줄 탭은 각 타일이 우선 처리)
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: widget.tapToSeek ? null : widget.onRequestExpand,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: edge,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < _lines.length; i++)
+                          _LyricLineTile(
+                            key: _keys[i],
+                            line: _lines[i],
+                            state: i == _active
+                                ? _LineState.active
+                                : (i < _active
+                                      ? _LineState.past
+                                      : _LineState.upcoming),
+                            lyricTime: _lyricTime,
+                            nextTime: i + 1 < _lines.length
+                                ? _lines[i + 1].time
+                                : null,
+                            tapHint: widget.tapToSeek
+                                ? '탭하여 이 부분부터 재생'
+                                : '탭하여 가사 크게 보기',
+                            onTap: widget.tapToSeek
+                                ? () => _seekTo(_lines[i])
+                                : () => widget.onRequestExpand?.call(),
+                            onLongPress: () => _calibrate(_lines[i]),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -265,7 +287,10 @@ class _LyricLineTile extends StatelessWidget {
   /// 다음 줄 시작 시각. 마지막 줄이면 null.
   final Duration? nextTime;
 
-  /// 탭 콜백 (해당 줄로 이동).
+  /// 스크린 리더용 탭 동작 안내.
+  final String tapHint;
+
+  /// 탭 콜백 (해당 줄로 이동 또는 확대 요청).
   final VoidCallback onTap;
 
   /// 길게 누르기 콜백 (싱크 보정).
@@ -277,6 +302,7 @@ class _LyricLineTile extends StatelessWidget {
     required this.state,
     required this.lyricTime,
     required this.nextTime,
+    required this.tapHint,
     required this.onTap,
     required this.onLongPress,
   });
@@ -316,7 +342,7 @@ class _LyricLineTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: line.isInterlude ? '간주' : line.text,
-      hint: '탭하여 이동, 길게 눌러 싱크 맞추기',
+      hint: '$tapHint, 길게 눌러 싱크 맞추기',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

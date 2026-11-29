@@ -17,8 +17,17 @@ import 'synced_lyrics_view.dart';
 /// [LyricsProvider]를 구독하여 로딩/미발견/싱크/일반 상태별 UI 표시.
 /// 싱크 가사가 있으면 [SyncedLyricsView]와 싱크 보정 도구를, 없으면 일반 가사를 표시.
 /// [FullPlayerScreen]에서 앨범아트 대신 조건부로 표시.
+///
+/// [expanded]가 false면 가사 탭 시 [onToggleExpand]로 확대 모드를 요청하고,
+/// true면 줄 탭 시 해당 위치부터 재생.
 class LyricsWidget extends StatefulWidget {
-  const LyricsWidget({super.key});
+  /// 확대 모드 여부.
+  final bool expanded;
+
+  /// 확대·축소 전환 콜백. null이면 전환 UI를 숨기고 줄 탭은 항상 재생 위치 이동.
+  final VoidCallback? onToggleExpand;
+
+  const LyricsWidget({super.key, this.expanded = false, this.onToggleExpand});
 
   @override
   State<LyricsWidget> createState() => _LyricsWidgetState();
@@ -47,7 +56,13 @@ class _LyricsWidgetState extends State<LyricsWidget> {
                 if (_showAdjust) _buildAdjustBar(cs, provider),
                 if (provider.mayBeOutOfSync && provider.offsetMs == 0)
                   _buildMismatchHint(cs),
-                Expanded(child: SyncedLyricsView(lines: lines)),
+                Expanded(
+                  child: SyncedLyricsView(
+                    lines: lines,
+                    tapToSeek: _seekOnTap,
+                    onRequestExpand: widget.onToggleExpand,
+                  ),
+                ),
               ],
             ),
           );
@@ -80,21 +95,27 @@ class _LyricsWidgetState extends State<LyricsWidget> {
                           color: cs.textTertiary,
                         ),
                       ),
+                      const Spacer(),
+                      if (widget.onToggleExpand != null) _buildExpandButton(cs),
                     ],
                   ),
                 ),
                 Expanded(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.all(AppSpacing.xxl),
-                    child: Text(
-                      plain,
-                      style: TextStyle(
-                        color: cs.textPrimary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.8,
-                        letterSpacing: -0.2,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: widget.expanded ? null : widget.onToggleExpand,
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.all(AppSpacing.xxl),
+                      child: Text(
+                        plain,
+                        style: TextStyle(
+                          color: cs.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          height: 1.8,
+                          letterSpacing: -0.2,
+                        ),
                       ),
                     ),
                   ),
@@ -173,8 +194,25 @@ class _LyricsWidgetState extends State<LyricsWidget> {
             ),
             onPressed: () => setState(() => _showAdjust = !_showAdjust),
           ),
+          if (widget.onToggleExpand != null) _buildExpandButton(cs),
         ],
       ),
+    );
+  }
+
+  /// 줄 탭 시 재생 위치 이동 여부. 확대 모드이거나 전환 기능이 없으면 이동.
+  bool get _seekOnTap => widget.expanded || widget.onToggleExpand == null;
+
+  /// 가사 확대·축소 전환 버튼.
+  Widget _buildExpandButton(AppColorScheme cs) {
+    return IconButton(
+      tooltip: widget.expanded ? '가사 작게 보기' : '가사 크게 보기',
+      icon: Icon(
+        widget.expanded ? Icons.close_fullscreen : Icons.open_in_full,
+        size: AppSizes.iconMd,
+        color: cs.textSecondary,
+      ),
+      onPressed: widget.onToggleExpand,
     );
   }
 
