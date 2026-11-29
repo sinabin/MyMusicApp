@@ -7,14 +7,17 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/app_exception.dart';
 import '../models/video_info.dart' as app;
 import 'auth_service.dart';
+import 'youtube_search_client.dart';
 
-/// YouTube 영상 메타데이터 조회 및 오디오 스트림 다운로드 서비스.
+/// YouTube 영상 메타데이터 조회·검색 및 오디오 스트림 다운로드 서비스.
 ///
 /// [AuthService]의 쿠키를 [YoutubeHttpClient]에 주입하여
-/// 연령 제한 콘텐츠 접근을 지원. [DownloadService]에서 오디오 다운로드 시 참조.
+/// 연령 제한 콘텐츠 접근을 지원. 같은 HTTP 클라이언트로 [YouTubeSearchClient]를
+/// 생성하여 검색 수행. [DownloadService]에서 오디오 다운로드 시 참조.
 class YouTubeService {
   final AuthService _authService;
   YoutubeExplode? _yt;
+  YouTubeSearchClient? _search;
 
   YouTubeService({required AuthService authService})
     : _authService = authService;
@@ -27,26 +30,33 @@ class YouTubeService {
     return _yt!;
   }
 
+  /// [_client]와 같은 HTTP 클라이언트를 사용하는 [YouTubeSearchClient] 반환.
+  Future<YouTubeSearchClient> get _searchClient async {
+    await _client;
+    return _search!;
+  }
+
   /// [AuthService]에서 쿠키를 로드하여 클라이언트 초기화.
   Future<void> _initClient() async {
     final cookies = await _authService.loadCookies();
+    final YoutubeHttpClient httpClient;
     if (cookies != null && cookies.isNotEmpty) {
       final cookieStr = cookies.entries
           .map((e) => '${e.key}=${e.value}')
           .join('; ');
-      final httpClient = _AuthedYoutubeHttpClient(cookieStr);
-      _yt = YoutubeExplode(httpClient: httpClient);
+      httpClient = _AuthedYoutubeHttpClient(cookieStr);
       debugPrint('[YouTubeService] Initialized with auth cookies');
     } else {
-      _yt = YoutubeExplode();
+      httpClient = YoutubeHttpClient();
       debugPrint('[YouTubeService] Initialized without auth');
     }
+    _yt = YoutubeExplode(httpClient: httpClient);
+    _search = YouTubeSearchClient(httpClient);
   }
 
   /// 로그인/로그아웃 후 클라이언트를 재생성하여 인증 상태 반영.
   Future<void> refreshClient() async {
-    _yt?.close();
-    _yt = null;
+    dispose();
     await _initClient();
   }
 
@@ -94,11 +104,11 @@ class YouTubeService {
     );
   }
 
-  /// [query]로 YouTube 검색 수행.
-  Future<VideoSearchList> searchVideos(String query) async {
+  /// [query]로 YouTube 동영상 검색 수행.
+  Future<VideoSearchPage> searchVideos(String query) async {
     try {
-      final client = await _client;
-      return await client.search.search(query);
+      final search = await _searchClient;
+      return await search.search(query);
     } catch (e) {
       if (e is AppException) rethrow;
       throw SearchException(
@@ -220,10 +230,11 @@ class YouTubeService {
     return client.videos.streams.get(streamInfo);
   }
 
-  /// [YoutubeExplode] 클라이언트 해제.
+  /// [YoutubeExplode] 클라이언트와 [YouTubeSearchClient] 해제.
   void dispose() {
     _yt?.close();
     _yt = null;
+    _search = null;
   }
 }
 

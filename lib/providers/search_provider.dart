@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/app_exception.dart';
 import '../models/video_info.dart';
+import '../services/youtube_search_client.dart';
 import '../services/youtube_service.dart';
 
 /// YouTube 검색 상태를 관리하는 Provider.
@@ -11,7 +12,7 @@ import '../services/youtube_service.dart';
 class SearchProvider extends ChangeNotifier {
   final YouTubeService _youtubeService;
 
-  VideoSearchList? _searchList;
+  VideoSearchPage? _searchList;
   List<VideoInfo> _results = [];
   bool _isLoading = false;
   bool _isLoadingMore = false;
@@ -22,7 +23,7 @@ class SearchProvider extends ChangeNotifier {
   int _searchSession = 0;
 
   SearchProvider({required YouTubeService youtubeService})
-      : _youtubeService = youtubeService;
+    : _youtubeService = youtubeService;
 
   /// 검색 결과 목록.
   List<VideoInfo> get results => _results;
@@ -40,7 +41,7 @@ class SearchProvider extends ChangeNotifier {
   String get query => _query;
 
   /// 추가 결과 존재 여부.
-  bool get hasMore => _searchList != null;
+  bool get hasMore => _searchList?.hasNextPage ?? false;
 
   /// [query]로 YouTube 검색 수행. 연속 호출 시 마지막 요청만 반영.
   Future<void> search(String query) async {
@@ -115,7 +116,8 @@ class SearchProvider extends ChangeNotifier {
       title: video.title,
       channelName: video.author,
       duration: video.duration ?? Duration.zero,
-      thumbnailUrl: 'https://img.youtube.com/vi/${video.id.value}/hqdefault.jpg',
+      thumbnailUrl:
+          'https://img.youtube.com/vi/${video.id.value}/hqdefault.jpg',
     );
   }
 }
