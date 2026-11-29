@@ -57,7 +57,22 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   hive_generator: ^2.0.1
   build_runner: ^2.4.13
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   generate: true
   uses-material-design: true
+
+# 앱 아이콘(헤일로). 입력 이미지는 tool/render_app_icon.mjs로 생성한 assets/icon/*.png.
+# 갱신: node tool/render_app_icon.mjs && dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/icon/icon.png
+  adaptive_icon_background: assets/icon/background.png
+  adaptive_icon_foreground: assets/icon/foreground.png
+  # 전경 이미지에 이미 안전 영역 여백이 있으므로 추가 여백 없음.
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: assets/icon/monochrome.png
+  min_sdk_android: 24
+  remove_alpha_ios: true
