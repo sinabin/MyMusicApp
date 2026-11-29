@@ -15,6 +15,16 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// file_picker 8.x is compiled against android-34, but its dependency
+// flutter_plugin_android_lifecycle requires compileSdk 36 or later.
+subprojects {
+    val raiseCompileSdk: Project.() -> Unit = {
+        extensions.findByType<com.android.build.gradle.LibraryExtension>()?.let { android ->
+            if ((android.compileSdk ?: 0) < 36) android.compileSdk = 36
+        }
+    }
+    if (state.executed) raiseCompileSdk() else afterEvaluate { raiseCompileSdk() }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }
