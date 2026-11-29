@@ -1,55 +1,54 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/auto_playlist.dart';
 import '../providers/auto_playlist_provider.dart';
 import '../providers/player_provider.dart';
-import '../providers/settings_provider.dart';
-import '../theme/app_color_scheme.dart';
-import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
+import 'section_header.dart';
 
-/// 자동 플레이리스트를 수평 스크롤로 표시하는 섹션 위젯.
+/// 자동 플레이리스트(스마트 믹스)를 수평 스크롤로 표시하는 섹션 위젯.
 ///
 /// [AutoPlaylistProvider]를 구독하여 카테고리 카드 목록 렌더링.
-/// 카드 탭 시 해당 플레이리스트 전체 재생.
+/// 믹스는 묶음 단위로 듣는 콘텐츠이므로 탭 시 설정과 무관하게 항상 전체 재생.
 class AutoPlaylistSection extends StatelessWidget {
   const AutoPlaylistSection({super.key});
+
+  /// 카드별 순환 그라데이션 팔레트. 흰 텍스트 대비 4.5:1 이상 유지.
+  static const List<List<Color>> _palettes = [
+    [Color(0xFF6A2BE8), Color(0xFF3B1A99)],
+    [Color(0xFF00897B), Color(0xFF00544C)],
+    [Color(0xFFD0425E), Color(0xFF8A1F3D)],
+    [Color(0xFF2F6FDE), Color(0xFF1B3F8F)],
+    [Color(0xFFB8621B), Color(0xFF7A3A0C)],
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Consumer<AutoPlaylistProvider>(
       builder: (context, provider, _) {
-        if (provider.playlists.isEmpty) {
-          return const SizedBox.shrink();
-        }
-
-        final cs = AppColorScheme.of(context);
+        final playlists =
+            provider.playlists.where((p) => p.tracks.isNotEmpty).toList();
+        if (playlists.isEmpty) return const SizedBox.shrink();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-              child: Text(
-                'Smart Mixes',
-                style: AppTextStyles.sectionHeader,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
+            const SectionHeader(title: '스마트 믹스', meta: '보관함 기반 자동 생성'),
             SizedBox(
-              height: 120,
-              child: ListView.builder(
+              height: 132,
+              child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-                itemCount: provider.playlists.length,
+                itemCount: playlists.length,
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
                 itemBuilder: (context, index) {
-                  final playlist = provider.playlists[index];
                   return _AutoPlaylistCard(
-                    playlist: playlist,
-                    cs: cs,
+                    playlist: playlists[index],
+                    colors: _palettes[index % _palettes.length],
                   );
                 },
               ),
@@ -61,76 +60,107 @@ class AutoPlaylistSection extends StatelessWidget {
   }
 }
 
+/// 스마트 믹스 단일 카드.
+///
+/// 그라데이션 배경·카테고리 아이콘·곡 수·재생 어포던스를 표시.
 class _AutoPlaylistCard extends StatelessWidget {
+  /// 표시할 자동 플레이리스트.
   final AutoPlaylist playlist;
-  final AppColorScheme cs;
+
+  /// 배경 그라데이션 색상 쌍.
+  final List<Color> colors;
 
   const _AutoPlaylistCard({
     required this.playlist,
-    required this.cs,
+    required this.colors,
   });
+
+  void _play(BuildContext context) {
+    HapticFeedback.lightImpact();
+    context.read<PlayerProvider>().playAll(playlist.tracks);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.sm),
-      child: Semantics(
-        label: '${playlist.label} 플레이리스트, ${playlist.tracks.length}곡',
-        button: true,
-        child: GestureDetector(
-          onTap: () {
-            final player = context.read<PlayerProvider>();
-            final playAll = context.read<SettingsProvider>().settings.playAllOnTap;
-            if (playAll) {
-              player.playAll(playlist.tracks);
-            } else {
-              if (playlist.tracks.isNotEmpty) {
-                player.playTrack(playlist.tracks.first);
-              }
-            }
-          },
-          child: Container(
-          width: 140,
-          padding: const EdgeInsets.all(AppSpacing.md),
+    return Semantics(
+      label: '${playlist.label} 믹스, ${playlist.tracks.length}곡, 재생',
+      button: true,
+      excludeSemantics: true,
+      child: Material(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          width: 148,
           decoration: BoxDecoration(
-            color: cs.surface,
-            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-            border: Border.all(color: cs.border),
+            gradient: LinearGradient(
+              colors: colors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: cs.primarySurface,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+          child: InkWell(
+            onTap: () => _play(context),
+            child: Stack(
+              children: [
+                // 배경 장식 아이콘
+                Positioned(
+                  right: -12,
+                  top: -8,
+                  child: Icon(
+                    playlist.icon,
+                    size: 84,
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
                 ),
-                child: Icon(
-                  playlist.icon,
-                  color: cs.primary,
-                  size: AppSizes.iconMd,
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(playlist.icon, color: Colors.white, size: 22),
+                      const Spacer(),
+                      Text(
+                        playlist.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.subtitle.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${playlist.tracks.length}곡',
+                              style: AppTextStyles.caption.copyWith(
+                                color: Colors.white.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.play_arrow_rounded,
+                              size: 20,
+                              color: colors.last,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                playlist.label,
-                style: AppTextStyles.tileTitle.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${playlist.tracks.length}곡',
-                style: AppTextStyles.caption.copyWith(color: cs.textTertiary),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

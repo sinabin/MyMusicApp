@@ -109,13 +109,22 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(radiusXl)),
         ),
       ),
+      // 다크 배경에서 primary(#7B2FFF)는 텍스트 대비 3:1 미만이므로 primaryLight 사용.
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor:
+              isDark ? colorScheme.primaryLight : colorScheme.primary,
+        ),
+      ),
       dividerTheme: DividerThemeData(
         color: colorScheme.divider,
         thickness: 1,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: colorScheme.surface,
+        backgroundColor: colorScheme.scaffoldBackground,
         indicatorColor: colorScheme.primarySurface,
+        height: 68,
+        elevation: 0,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return IconThemeData(color: colorScheme.primaryLight);

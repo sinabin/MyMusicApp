@@ -6,12 +6,8 @@ import '../models/download_item.dart';
 import '../providers/history_provider.dart';
 import '../services/file_service.dart';
 import '../providers/playback_history_provider.dart';
-import '../providers/player_provider.dart';
 import '../providers/playlist_provider.dart';
-import '../providers/premium_provider.dart';
-import '../providers/settings_provider.dart';
 import '../theme/app_color_scheme.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_durations.dart';
 import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
@@ -21,11 +17,10 @@ import '../utils/format_utils.dart';
 import '../widgets/create_playlist_sheet.dart';
 import '../widgets/auto_playlist_section.dart';
 import '../widgets/empty_state_widget.dart';
-import '../widgets/gradient_text.dart';
 import '../widgets/library_quick_card.dart';
 import '../widgets/playlist_tile.dart';
-import '../widgets/premium_gate.dart';
-import '../widgets/recent_play_horizontal_list.dart';
+import '../widgets/screen_header.dart';
+import '../widgets/section_header.dart';
 import 'all_songs_screen.dart';
 import 'artist_explorer_screen.dart';
 import 'favorites_screen.dart';
@@ -34,8 +29,10 @@ import 'recent_plays_screen.dart';
 
 /// 라이브러리 메인 화면.
 ///
-/// Quick Access 카드(Favorites·Recent·All Songs), 최근 재생,
-/// 플레이리스트 목록을 표시. [MainShell]의 3번째 탭으로 사용.
+/// 빠른 접근 카드(좋아요·최근 재생·전체 곡), 아티스트 탐색 진입점,
+/// [AutoPlaylistSection] 스마트 믹스, 플레이리스트 목록을 표시.
+/// 최근 재생 가로 목록은 [HomeScreen]과 중복되므로 이 화면에서는 생략.
+/// [MainShell]의 3번째 탭으로 사용.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
@@ -52,6 +49,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     });
   }
 
+  void _push(Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = AppColorScheme.of(context);
@@ -60,59 +61,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
-            // AppBar
-            SliverAppBar(
-              floating: true,
-              backgroundColor: cs.scaffoldBackground,
-              title: Row(
-                children: [
-                  Container(
-                    width: AppSizes.headerIconBox,
-                    height: AppSizes.headerIconBox,
-                    decoration: BoxDecoration(
-                      gradient: AppColors.primaryGradient,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                    ),
-                    child: const Icon(
-                      Icons.library_music,
-                      color: Colors.white,
-                      size: AppSizes.iconMd,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'My Library',
-                    style: AppTextStyles.sectionHeader,
-                  ),
-                ],
-              ),
-            ),
-
-            // Hero section
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  const SizedBox(height: AppSpacing.lg),
-                  GradientText(
-                    text: 'My Library',
-                    style: AppTextStyles.heroTitle,
-                    gradient: AppColors.headingGradient,
-                  ).animate().fadeIn(duration: AppDurations.emphasis).slideY(
-                        begin: -0.2,
-                        end: 0,
+            // 헤더 — 보관함 규모를 한 줄로 요약
+            SliverToBoxAdapter(
+              child: Selector2<HistoryProvider, PlaylistProvider, (int, int)>(
+                selector: (_, h, p) => (h.count, p.count),
+                builder: (context, counts, _) {
+                  final (songCount, playlistCount) = counts;
+                  return ScreenHeader(
+                    title: '보관함',
+                    subtitle: '$songCount곡 · 플레이리스트 $playlistCount개',
+                    actions: [
+                      IconButton(
+                        tooltip: '플레이리스트 만들기',
+                        icon: Icon(Icons.add, color: cs.textSecondary),
+                        onPressed: () => CreatePlaylistSheet.show(context),
                       ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Your music collection',
-                    style: AppTextStyles.subtitle.copyWith(color: cs.textSecondary),
-                  ).animate().fadeIn(duration: AppDurations.emphasis, delay: 100.ms),
-                  const SizedBox(height: AppSpacing.xxl),
-                ]),
-              ),
+                    ],
+                  );
+                },
+              ).animate().fadeIn(duration: AppDurations.normal),
             ),
 
-            // Quick Access Cards
+            // 빠른 접근 카드
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
@@ -122,41 +92,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       children: [
                         LibraryQuickCard(
                           icon: Icons.favorite,
-                          label: 'Favorites',
+                          label: '좋아요',
                           count: history.favorites.length,
                           color: cs.error,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const FavoritesScreen(),
-                            ),
-                          ),
+                          onTap: () => _push(const FavoritesScreen()),
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         LibraryQuickCard(
                           icon: Icons.history,
-                          label: 'Recent',
+                          label: '최근 재생',
                           count: playback.recentCount,
                           color: cs.secondary,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const RecentPlaysScreen(),
-                            ),
-                          ),
+                          onTap: () => _push(const RecentPlaysScreen()),
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         LibraryQuickCard(
                           icon: Icons.music_note,
-                          label: 'All Songs',
+                          label: '전체 곡',
                           count: history.count,
-                          color: cs.primary,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AllSongsScreen(),
-                            ),
-                          ),
+                          color: cs.primaryLight,
+                          onTap: () => _push(const AllSongsScreen()),
                         ),
                       ],
                     );
@@ -165,214 +120,68 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
 
-            // Artists entry point
+            // 아티스트 탐색 진입점
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(
-                  left: AppSpacing.xxl,
-                  right: AppSpacing.xxl,
-                  top: AppSpacing.lg,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xxl,
+                  AppSpacing.md,
+                  AppSpacing.xxl,
+                  0,
                 ),
-                child: PremiumGate(
-                  featureLabel: 'Artists',
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      final premium = context.read<PremiumProvider>();
-                      if (!premium.isPremium) return;
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ArtistExplorerScreen(),
-                        ),
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: cs.surface,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                        border: Border.all(color: cs.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: cs.primarySurface,
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusSm),
-                            ),
-                            child: Icon(Icons.people,
-                                color: cs.primary, size: AppSizes.iconMd),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Artists',
-                                  style: AppTextStyles.tileTitle
-                                      .copyWith(fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '즐겨듣는 아티스트 인기곡 & 관련 아티스트 탐색',
-                                  style: AppTextStyles.caption
-                                      .copyWith(color: cs.textTertiary),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right, color: cs.textTertiary),
-                        ],
-                      ),
-                    ),
-                  ),
+                child: _ArtistsEntryTile(
+                  onTap: () => _push(const ArtistExplorerScreen()),
                 ),
               ),
             ),
 
-            // Smart Mixes
-            SliverToBoxAdapter(
+            // 스마트 믹스
+            const SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xxl),
-                child: PremiumGate(
-                  featureLabel: 'Smart Mixes',
-                  child: const AutoPlaylistSection(),
-                ),
+                padding: EdgeInsets.only(top: AppSpacing.xl),
+                child: AutoPlaylistSection(),
               ),
             ),
 
-            // Recently Played
-            Consumer<PlaybackHistoryProvider>(
-              builder: (context, playback, _) {
-                final recentTracks = playback.getRecentTracks(10);
-                if (recentTracks.isEmpty) {
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
-                return SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: AppSpacing.xxl),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Recently Played',
-                              style: AppTextStyles.sectionHeader,
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const RecentPlaysScreen(),
-                                ),
-                              ),
-                              child: Text(
-                                'See All >',
-                                style: TextStyle(
-                                  color: cs.primary,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Selector<PlayerProvider, DownloadItem?>(
-                        selector: (_, p) => p.currentTrack,
-                        builder: (context, currentTrack, _) {
-                          return RecentPlayHorizontalList(
-                            tracks: recentTracks,
-                            currentTrack: currentTrack,
-                            fileService: context.read<FileService>(),
-                            onTap: (item) {
-                              final player = context.read<PlayerProvider>();
-                              final playAll = context
-                                  .read<SettingsProvider>()
-                                  .settings
-                                  .playAllOnTap;
-                              if (playAll) {
-                                final idx = recentTracks.indexOf(item);
-                                player.playAll(recentTracks, startIndex: idx);
-                              } else {
-                                player.playTrack(item);
-                              }
-                            },
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-            // Divider
+            // 플레이리스트 헤더
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl, vertical: AppSpacing.lg),
-                child: Divider(color: cs.divider),
-              ),
-            ),
-
-            // Playlists header
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-                child: Consumer<PlaylistProvider>(
-                  builder: (context, provider, _) {
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Playlists (${provider.count})',
-                          style: AppTextStyles.sectionHeader,
-                        ),
-                        TextButton.icon(
-                          onPressed: () =>
-                              CreatePlaylistSheet.show(context),
-                          icon: const Icon(Icons.add, size: AppSizes.iconMsl),
-                          label: const Text('Create'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: cs.primary,
-                          ),
-                        ),
-                      ],
+                padding: const EdgeInsets.only(top: AppSpacing.xl),
+                child: Selector<PlaylistProvider, int>(
+                  selector: (_, p) => p.count,
+                  builder: (context, count, _) {
+                    return SectionHeader(
+                      title: '플레이리스트',
+                      meta: count > 0 ? '$count' : null,
+                      actionLabel: '새로 만들기',
+                      actionIcon: Icons.add,
+                      onAction: () => CreatePlaylistSheet.show(context),
                     );
                   },
                 ),
               ),
             ),
 
-            // Playlists list
+            // 플레이리스트 목록
             Consumer<PlaylistProvider>(
               builder: (context, provider, _) {
                 if (provider.playlists.isEmpty) {
-                  return SliverToBoxAdapter(
+                  return const SliverToBoxAdapter(
                     child: EmptyStateWidget(
                       icon: Icons.queue_music,
-                      title: 'No playlists yet',
-                      description: 'Tap "+ Create" to make your first playlist',
+                      title: '아직 플레이리스트가 없어요',
+                      description: '좋아하는 곡을 모아 나만의 플레이리스트를 만들어 보세요',
                     ),
                   );
                 }
+                final fileService = context.read<FileService>();
                 return SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
                         final playlist = provider.playlists[index];
-                        final tracks =
-                            provider.getTracksForPlaylist(playlist);
-                        final fileService = context.read<FileService>();
+                        final tracks = provider.getTracksForPlaylist(playlist);
                         final urls = tracks
                             .take(4)
                             .map((t) => _resolveThumbUrl(t, fileService))
@@ -382,22 +191,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           child: PlaylistTile(
                             playlist: playlist,
                             thumbnailUrls: urls,
-                            subtitle: FormatUtils.trackCount(
-                              tracks.length,
+                            subtitle: FormatUtils.trackCount(tracks.length),
+                            onTap: () => _push(
+                              PlaylistDetailScreen(playlist: playlist),
                             ),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PlaylistDetailScreen(
-                                  playlist: playlist,
-                                ),
-                              ),
-                            ),
-                            onDelete: () =>
-                                provider.deletePlaylist(playlist),
+                            onDelete: () => provider.deletePlaylist(playlist),
                           ).animate().fadeIn(
                                 duration: AppDurations.normal,
-                                delay: Duration(milliseconds: (index * AppDurations.staggerMs).clamp(0, AppDurations.staggerMaxLongMs)),
+                                delay: Duration(
+                                  milliseconds: (index * AppDurations.staggerMs)
+                                      .clamp(0, AppDurations.staggerMaxLongMs),
+                                ),
                               ),
                         );
                       },
@@ -408,7 +212,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
 
-            // Bottom padding
             const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxxl)),
           ],
         ),
@@ -422,5 +225,70 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (url == null) return null;
     if (url.startsWith('/')) return url;
     return fileService.getLocalThumbnailPathSync(t.fileName) ?? url;
+  }
+}
+
+/// 아티스트 탐색 화면 진입 타일.
+///
+/// [InkWell] 리플로 탭 피드백을 제공하며 [ArtistExplorerScreen]으로 이동.
+class _ArtistsEntryTile extends StatelessWidget {
+  /// 탭 콜백.
+  final VoidCallback onTap;
+
+  const _ArtistsEntryTile({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = AppColorScheme.of(context);
+    return Material(
+      color: cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        side: BorderSide(color: cs.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: cs.primarySurface,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.people_alt_outlined,
+                    color: cs.primaryLight, size: AppSizes.iconMd),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '아티스트',
+                      style: AppTextStyles.tileTitle
+                          .copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '자주 듣는 아티스트의 인기곡과 비슷한 아티스트',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption
+                          .copyWith(color: cs.textTertiary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: cs.textTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

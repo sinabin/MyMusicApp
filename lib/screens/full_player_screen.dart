@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +12,6 @@ import '../providers/history_provider.dart';
 import '../services/file_service.dart';
 import '../providers/lyrics_provider.dart';
 import '../providers/player_provider.dart';
-import '../providers/premium_provider.dart';
 import '../theme/app_color_scheme.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_durations.dart';
@@ -21,15 +21,16 @@ import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/lyrics_widget.dart';
-import '../widgets/premium_purchase_sheet.dart';
 import '../widgets/seek_bar.dart';
 import 'car_mode_screen.dart';
 import 'queue_screen.dart';
 
 /// 전체 화면 플레이어.
 ///
-/// 미니 플레이어에서 탭하여 진입. 큰 앨범아트, 곡 정보,
-/// 시크바, 컨트롤(이전/재생/다음), 셔플/반복 토글 제공.
+/// 미니 플레이어에서 탭하여 진입. 앨범아트 기반 앰비언트 배경, 곡 정보·좋아요,
+/// 시크바, 컨트롤(이전/재생/다음), 셔플/반복 토글을 제공.
+/// 보조 기능(가사·플레이리스트 추가·재생 대기열)은 하단 액션 행으로 분리하고,
+/// 화면 모드 전환인 [CarModeScreen]만 AppBar에 배치.
 class FullPlayerScreen extends StatefulWidget {
   const FullPlayerScreen({super.key});
 
@@ -65,127 +66,46 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     _playerProvider = context.read<PlayerProvider>();
   }
 
+  /// 가사 표시 토글. 표시로 전환될 때 [track]의 가사 로드.
+  void _toggleLyrics(DownloadItem track) {
+    HapticFeedback.selectionClick();
+    setState(() => _isLyricsVisible = !_isLyricsVisible);
+    if (_isLyricsVisible) {
+      context.read<LyricsProvider>().loadLyrics(track);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = AppColorScheme.of(context);
 
     return Scaffold(
       backgroundColor: cs.scaffoldBackground,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        centerTitle: true,
         leading: IconButton(
           tooltip: '플레이어 닫기',
           icon: const Icon(Icons.keyboard_arrow_down, size: AppSizes.iconXl),
           onPressed: () => Navigator.pop(context),
         ),
+        title: Text(
+          '지금 재생 중',
+          style: AppTextStyles.overline.copyWith(
+            color: cs.textSecondary,
+            fontSize: 12,
+            letterSpacing: 1.2,
+          ),
+        ),
         actions: [
-          Selector<PlayerProvider, DownloadItem?>(
-            selector: (_, p) => p.currentTrack,
-            builder: (context, track, _) {
-              if (track == null || track.isStreaming) {
-                return const SizedBox.shrink();
-              }
-              // HistoryProvider를 listen하여 isFavorite 변경 감지.
-              return Selector<HistoryProvider, bool>(
-                selector: (_, h) => track.isFavorite,
-                builder: (context, isFav, _) {
-                  final cs = AppColorScheme.of(context);
-                  return IconButton(
-                    tooltip: 'Favorite',
-                    onPressed: () =>
-                        context.read<HistoryProvider>().toggleFavorite(track),
-                    icon: AnimatedSwitcher(
-                      duration: AppDurations.fast,
-                      child: Icon(
-                        isFav ? Icons.favorite : Icons.favorite_border,
-                        key: ValueKey(isFav),
-                        color: isFav ? cs.error : cs.textSecondary,
-                        size: AppSizes.iconLg,
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-          Selector<PlayerProvider, DownloadItem?>(
-            selector: (_, p) => p.currentTrack,
-            builder: (context, track, _) {
-              if (track == null || track.isStreaming) {
-                return const SizedBox.shrink();
-              }
-              final cs = AppColorScheme.of(context);
-              return IconButton(
-                tooltip: '플레이리스트에 추가',
-                icon: Icon(
-                  Icons.playlist_add,
-                  color: cs.textSecondary,
-                ),
-                onPressed: () => AddToPlaylistSheet.show(
-                  context,
-                  videoId: track.videoId,
-                ),
-              );
-            },
-          ),
-          // 가사 토글
-          Selector<PlayerProvider, DownloadItem?>(
-            selector: (_, p) => p.currentTrack,
-            builder: (context, track, _) {
-              if (track == null) return const SizedBox.shrink();
-              final cs = AppColorScheme.of(context);
-              return IconButton(
-                tooltip: '가사',
-                icon: Icon(
-                  _isLyricsVisible ? Icons.lyrics : Icons.lyrics_outlined,
-                  color: _isLyricsVisible ? cs.primary : cs.textSecondary,
-                ),
-                onPressed: () {
-                  final premium = context.read<PremiumProvider>();
-                  if (!premium.isPremium) {
-                    PremiumPurchaseSheet.show(context);
-                    return;
-                  }
-                  setState(() => _isLyricsVisible = !_isLyricsVisible);
-                  if (_isLyricsVisible) {
-                    context.read<LyricsProvider>().loadLyrics(track);
-                  }
-                },
-              );
-            },
-          ),
-          // 차량 모드
-          Selector<PlayerProvider, DownloadItem?>(
-            selector: (_, p) => p.currentTrack,
-            builder: (context, track, _) {
-              if (track == null) return const SizedBox.shrink();
-              final cs = AppColorScheme.of(context);
-              return IconButton(
-                tooltip: '차량 모드',
-                icon: Icon(
-                  Icons.directions_car,
-                  color: cs.textSecondary,
-                ),
-                onPressed: () {
-                  final premium = context.read<PremiumProvider>();
-                  if (!premium.isPremium) {
-                    PremiumPurchaseSheet.show(context);
-                    return;
-                  }
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CarModeScreen(),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
           IconButton(
-            tooltip: '재생 큐',
-            icon: Icon(Icons.queue_music, color: cs.textSecondary),
-            onPressed: () => QueueScreen.show(context),
+            tooltip: '차량 모드',
+            icon: Icon(Icons.directions_car_outlined, color: cs.textSecondary),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const CarModeScreen()),
+            ),
           ),
         ],
       ),
@@ -193,10 +113,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
         selector: (_, p) => p.currentTrack,
         builder: (context, track, _) {
           if (track == null) {
-            final cs = AppColorScheme.of(context);
             return Center(
               child: Text(
-                'No track playing',
+                '재생 중인 곡이 없습니다',
                 style: TextStyle(color: cs.textTertiary),
               ),
             );
@@ -209,73 +128,196 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
 
           final screenWidth = MediaQuery.of(context).size.width;
           final artPadding = screenWidth > 400 ? AppSpacing.hero : AppSpacing.xxl;
-          final cs = AppColorScheme.of(context);
 
-          return Column(
+          return Stack(
             children: [
-              if (_isLyricsVisible) ...[
-                const SizedBox(height: AppSpacing.lg),
-                Expanded(
-                  flex: 3,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: artPadding),
-                    child: const LyricsWidget(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ] else ...[
-                const Spacer(),
-                // 앨범아트
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: artPadding),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                      child: _buildAlbumArt(context, track, cs),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxxl),
-              ],
-              // 곡 정보
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
+              // 앰비언트 배경 — 앨범아트를 크게 블러 처리해 곡마다 다른 분위기 연출
+              Positioned.fill(child: _buildAmbientBackdrop(context, track, cs)),
+              SafeArea(
                 child: Column(
                   children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.titleLarge,
-                    ),
-                    if (artist.isNotEmpty) ...[
+                    const SizedBox(height: kToolbarHeight),
+                    if (_isLyricsVisible) ...[
                       const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body.copyWith(color: cs.textSecondary),
+                      const Expanded(
+                        child: Padding(
+                          padding:
+                              EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+                          child: LyricsWidget(),
+                        ),
                       ),
+                      const SizedBox(height: AppSpacing.xl),
+                    ] else ...[
+                      const Spacer(),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: artPadding),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusLg),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 32,
+                                  offset: const Offset(0, 16),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusLg),
+                              child: _buildAlbumArt(context, track, cs),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
                     ],
+                    // 곡 정보 + 좋아요
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: AppSpacing.xxl,
+                        right: AppSpacing.md,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.titleLarge.copyWith(
+                                    fontSize: 22,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                if (artist.isNotEmpty) ...[
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.subtitle
+                                        .copyWith(color: cs.textSecondary),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (!track.isStreaming) _buildFavoriteButton(track),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const SeekBar(fullSize: true),
+                    const SizedBox(height: AppSpacing.sm),
+                    _buildControls(context),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildActionRow(context, track),
+                    const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.xxl),
-              // 시크바
-              const SeekBar(fullSize: true),
-              const SizedBox(height: AppSpacing.lg),
-              // 컨트롤
-              _buildControls(context),
-              if (_isLyricsVisible)
-                const Spacer()
-              else
-                const Spacer(flex: 2),
             ],
           );
         },
       ),
+    );
+  }
+
+  /// 좋아요 토글 버튼. [HistoryProvider] 변경 시 재빌드.
+  Widget _buildFavoriteButton(DownloadItem track) {
+    return Selector<HistoryProvider, bool>(
+      selector: (_, h) => track.isFavorite,
+      builder: (context, isFav, _) {
+        final cs = AppColorScheme.of(context);
+        return IconButton(
+          tooltip: isFav ? '좋아요 취소' : '좋아요',
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            context.read<HistoryProvider>().toggleFavorite(track);
+          },
+          icon: AnimatedSwitcher(
+            duration: AppDurations.fast,
+            transitionBuilder: (child, anim) =>
+                ScaleTransition(scale: anim, child: child),
+            child: Icon(
+              isFav ? Icons.favorite : Icons.favorite_border,
+              key: ValueKey(isFav),
+              color: isFav ? cs.error : cs.textSecondary,
+              size: AppSizes.iconXl,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 하단 보조 액션 행 (가사·플레이리스트 담기·재생 대기열).
+  Widget _buildActionRow(BuildContext context, DownloadItem track) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _ActionChip(
+            icon: _isLyricsVisible ? Icons.lyrics : Icons.lyrics_outlined,
+            label: '가사',
+            isActive: _isLyricsVisible,
+            onTap: () => _toggleLyrics(track),
+          ),
+          if (!track.isStreaming)
+            _ActionChip(
+              icon: Icons.playlist_add,
+              label: '담기',
+              onTap: () => AddToPlaylistSheet.show(
+                context,
+                videoId: track.videoId,
+              ),
+            ),
+          _ActionChip(
+            icon: Icons.queue_music,
+            label: '대기열',
+            onTap: () => QueueScreen.show(context),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 현재 곡 앨범아트를 블러 처리한 앰비언트 배경.
+  Widget _buildAmbientBackdrop(
+      BuildContext context, DownloadItem track, AppColorScheme cs) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Opacity(
+          opacity: 0.55,
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+            child: _buildAlbumArt(context, track, cs),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                cs.scaffoldBackground.withValues(alpha: 0.35),
+                cs.scaffoldBackground.withValues(alpha: 0.8),
+                cs.scaffoldBackground,
+              ],
+              stops: const [0.0, 0.55, 1.0],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -301,16 +343,16 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
         final cs = AppColorScheme.of(context);
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // 셔플
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'Shuffle',
+                    tooltip: isShuffleActive ? '셔플 끄기' : '셔플',
                     icon: AnimatedSwitcher(
                       duration: AppDurations.fast,
                       child: Icon(
@@ -331,7 +373,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
               ),
               // 이전
               IconButton(
-                tooltip: 'Previous',
+                tooltip: '이전 곡',
                 icon: const Icon(Icons.skip_previous, size: AppSizes.iconXxxl),
                 color: cs.textPrimary,
                 onPressed: () => player.skipPrevious(),
@@ -345,7 +387,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                   gradient: AppColors.primaryGradient,
                 ),
                 child: IconButton(
-                  tooltip: isPlaying ? 'Pause' : 'Play',
+                  tooltip: isPlaying ? '일시정지' : '재생',
                   icon: AnimatedSwitcher(
                     duration: AppDurations.fast,
                     child: Icon(
@@ -363,7 +405,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
               ),
               // 다음
               IconButton(
-                tooltip: 'Next',
+                tooltip: '다음 곡',
                 icon: const Icon(Icons.skip_next, size: AppSizes.iconXxxl),
                 color: cs.textPrimary,
                 onPressed: () => player.skipNext(),
@@ -373,7 +415,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'Repeat',
+                    tooltip: _loopModeLabel(loopMode),
                     icon: AnimatedSwitcher(
                       duration: AppDurations.fast,
                       child: Icon(
@@ -397,6 +439,14 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
         );
       },
     );
+  }
+
+  String _loopModeLabel(LoopMode mode) {
+    return switch (mode) {
+      LoopMode.off => '반복 끔',
+      LoopMode.all => '전체 반복',
+      LoopMode.one => '한 곡 반복',
+    };
   }
 
   IconData _loopModeIcon(LoopMode mode) {
@@ -446,6 +496,67 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
         Icons.music_note,
         color: cs.primaryLight,
         size: AppSizes.iconMega,
+      ),
+    );
+  }
+}
+
+/// 전체 플레이어 하단 보조 액션 버튼.
+///
+/// 아이콘과 짧은 라벨을 세로로 배치해 아이콘만 있을 때의 의미 모호성 해소.
+/// [FullPlayerScreen]의 하단 액션 행에서 사용.
+class _ActionChip extends StatelessWidget {
+  /// 표시 아이콘.
+  final IconData icon;
+
+  /// 아이콘 하단 라벨.
+  final String label;
+
+  /// 활성 상태 여부. true 시 강조 색상 적용.
+  final bool isActive;
+
+  /// 탭 콜백.
+  final VoidCallback onTap;
+
+  const _ActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isActive = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = AppColorScheme.of(context);
+    final color = isActive ? cs.primaryLight : cs.textSecondary;
+    return Semantics(
+      button: true,
+      toggled: isActive ? true : null,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: AppSizes.iconLg),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                label,
+                style: AppTextStyles.caption.copyWith(
+                  color: color,
+                  fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

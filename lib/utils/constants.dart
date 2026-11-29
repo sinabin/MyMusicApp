@@ -32,11 +32,8 @@ class AppConstants {
   /// Hive 재생 기록 Box 이름.
   static const String hivePlaybackBox = 'playback_history';
 
-  /// SharedPreferences 프리미엄 상태 키.
-  static const String settingsKeyIsPremium = 'is_premium';
-
-  /// Google Play IAP 프리미엄 상품 ID.
-  static const String premiumProductId = 'premium_unlock';
+  /// 유료화 폐지 전 사용하던 SharedPreferences 프리미엄 상태 키. 정리 전용.
+  static const String legacySettingsKeyIsPremium = 'is_premium';
 
   /// Hive 가사 캐시 Box 이름.
   static const String hiveLyricsBox = 'lyrics_cache';

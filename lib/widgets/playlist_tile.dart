@@ -56,17 +56,20 @@ class PlaylistTile extends StatelessWidget {
         return await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Delete'),
-            content: Text('Delete playlist "${playlist.name}"?'),
+            title: const Text('플레이리스트 삭제'),
+            content: Text(
+              '"${playlist.name}" 플레이리스트를 삭제할까요?\n'
+              '담긴 곡 파일은 보관함에 그대로 남습니다.',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: const Text('취소'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
                 child: Text(
-                  'Delete',
+                  '삭제',
                   style: TextStyle(color: cs.error),
                 ),
               ),

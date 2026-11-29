@@ -36,19 +36,22 @@ class LyricsWidget extends StatelessWidget {
         if (provider.lyrics != null) {
           return Container(
             decoration: BoxDecoration(
-              color: cs.surface,
+              color: cs.surface.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+              border: Border.all(color: cs.border.withValues(alpha: 0.6)),
             ),
+            clipBehavior: Clip.antiAlias,
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.all(AppSpacing.xxl),
-              child: SelectableText(
+              child: Text(
                 provider.lyrics!,
                 style: TextStyle(
                   color: cs.textPrimary,
-                  fontSize: 16,
-                  height: 2.0,
-                  letterSpacing: 0.3,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  height: 1.8,
+                  letterSpacing: -0.2,
                 ),
               ),
             ),
@@ -58,7 +61,7 @@ class LyricsWidget extends StatelessWidget {
         // 초기 상태 (아직 로딩 시작 전)
         return Center(
           child: Text(
-            '가사 버튼을 눌러 가사를 불러오세요',
+            '가사를 불러오는 중입니다',
             style: TextStyle(color: cs.textTertiary, fontSize: 14),
           ),
         );

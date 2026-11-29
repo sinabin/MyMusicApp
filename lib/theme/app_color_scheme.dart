@@ -90,7 +90,7 @@ class AppColorScheme extends ThemeExtension<AppColorScheme> {
     warning: Color(0xFFE6A33E),
     textPrimary: Color(0xFF1A1A2E),
     textSecondary: Color(0xFF5A5A72),
-    textTertiary: Color(0xFF8888A0),
+    textTertiary: Color(0xFF6E6E86),
     textDisabled: Color(0xFFBBBBCC),
     border: Color(0xFFE0E0EA),
     divider: Color(0xFFEAEAF0),

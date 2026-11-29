@@ -6,6 +6,7 @@ import 'providers/settings_provider.dart';
 import 'screens/main_shell.dart';
 import 'theme/app_color_scheme.dart';
 import 'theme/app_theme.dart';
+import 'utils/page_depth_observer.dart';
 import 'widgets/mini_player.dart';
 
 /// 앱 전역 [NavigatorState] 접근용 키.
@@ -17,7 +18,8 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 /// 앱의 루트 위젯.
 ///
 /// [AppTheme.darkTheme]을 적용하고 [MainShell]을 초기 화면으로 표시.
-/// [MaterialApp.builder]를 통해 [MiniPlayer]를 모든 화면 하단에 글로벌 표시.
+/// 푸시된 화면에서는 [MaterialApp.builder]를 통해 [MiniPlayer]를 하단에 표시하고,
+/// 탭 루트에서는 [MainShell]이 탭 바 위에 표시. 기준은 [PageDepthObserver].
 /// [SafeArea]로 시스템 네비게이션 바 위에 배치.
 class App extends StatelessWidget {
   const App({super.key});
@@ -37,6 +39,7 @@ class App extends StatelessWidget {
           supportedLocales: L.supportedLocales,
           locale: const Locale('ko'),
           navigatorKey: appNavigatorKey,
+          navigatorObservers: [appPageDepthObserver],
           home: const MainShell(),
           builder: (context, child) {
             final cs = AppColorScheme.of(context);
@@ -56,7 +59,13 @@ class App extends StatelessWidget {
                 child: Column(
                   children: [
                     Expanded(child: child!),
-                    const MiniPlayer(),
+                    // 탭 루트에서는 MainShell이 탭 바 위에 직접 표시하므로 푸시된 화면에서만 노출.
+                    ValueListenableBuilder<int>(
+                      valueListenable: appPageDepthObserver.depth,
+                      builder: (context, depth, _) => depth > 1
+                          ? const MiniPlayer()
+                          : const SizedBox.shrink(),
+                    ),
                   ],
                 ),
               ),

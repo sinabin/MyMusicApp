@@ -19,7 +19,6 @@ import 'providers/lyrics_provider.dart';
 import 'providers/playback_history_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/playlist_provider.dart';
-import 'providers/premium_provider.dart';
 import 'providers/recommendation_provider.dart';
 import 'providers/search_provider.dart';
 import 'providers/settings_provider.dart';
@@ -34,7 +33,6 @@ import 'services/classification/track_classifier_service.dart';
 import 'services/download_service.dart';
 import 'services/file_service.dart';
 import 'services/lyrics_service.dart';
-import 'services/premium_service.dart';
 import 'services/recommendation/recommendation_service.dart';
 import 'services/youtube_service.dart';
 
@@ -126,13 +124,6 @@ void main() async {
     youtubeService: youtubeService,
   )..init();
 
-  // Phase 0: Premium service
-  final premiumService = PremiumService(
-    localStorage: localStorage,
-    settingsProvider: settingsProvider,
-  );
-  await premiumService.initialize();
-
   // Phase 1: Recommendation provider with playback history
   final recommendationProvider = RecommendationProvider(
     service: recommendationService,
@@ -146,12 +137,6 @@ void main() async {
         Provider<AuthService>.value(value: authService),
         Provider<FileService>.value(value: fileService),
         ChangeNotifierProvider.value(value: settingsProvider),
-        ChangeNotifierProvider(
-          create: (_) => PremiumProvider(
-            service: premiumService,
-            settingsProvider: settingsProvider,
-          ),
-        ),
         ChangeNotifierProvider(
           create: (_) => VideoInfoProvider(youtubeService: youtubeService),
         ),

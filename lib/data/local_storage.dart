@@ -64,15 +64,13 @@ class LocalStorage {
     await p.setInt(AppConstants.settingsKeyThemeMode, mode.index);
   }
 
-  /// 프리미엄 구매 여부 반환. 미설정 시 false.
-  Future<bool> getIsPremium() async {
+  /// 유료화 폐지 이전 버전이 남긴 프리미엄 상태 키 삭제.
+  ///
+  /// 모든 기능이 무료로 전환되어 더 이상 참조되지 않는 고아 값 정리.
+  Future<void> removeLegacyPremiumFlag() async {
     final p = await prefs;
-    return p.getBool(AppConstants.settingsKeyIsPremium) ?? false;
-  }
-
-  /// 프리미엄 구매 상태 [value] 저장.
-  Future<void> setIsPremium(bool value) async {
-    final p = await prefs;
-    await p.setBool(AppConstants.settingsKeyIsPremium, value);
+    if (p.containsKey(AppConstants.legacySettingsKeyIsPremium)) {
+      await p.remove(AppConstants.legacySettingsKeyIsPremium);
+    }
   }
 }

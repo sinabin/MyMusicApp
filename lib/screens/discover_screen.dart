@@ -9,28 +9,26 @@ import '../models/video_info.dart';
 import '../providers/download_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/player_provider.dart';
-import '../providers/premium_provider.dart';
 import '../providers/recommendation_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/youtube_service.dart';
 import '../theme/app_color_scheme.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_durations.dart';
 import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
 import '../widgets/download_failure_snack_bar.dart';
-import '../widgets/gradient_text.dart';
-import '../widgets/premium_gate.dart';
 import '../widgets/recommendation_card.dart';
 import '../widgets/recommendation_detail_sheet.dart';
+import '../widgets/screen_header.dart';
+import '../widgets/section_header.dart';
 
 /// 음악 추천 화면.
 ///
 /// [RecommendationProvider]를 구독하여 섹션별 추천 목록을 표시.
 /// 상태별 UI: 로딩(shimmer), 에러(재시도), 빈 결과, 섹션별 결과 목록.
-/// 무료 사용자는 섹션당 3건까지 표시, 나머지는 [PremiumGate]로 게이팅.
+/// 섹션당 [_collapsedCount]건을 먼저 보여주고 "더 보기"로 펼치는 점진적 공개 방식 사용.
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
 
@@ -39,8 +37,11 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
-  /// 무료 사용자에게 섹션당 노출하는 최대 항목 수.
-  static const _freeLimit = 3;
+  /// 접힌 상태에서 섹션당 노출하는 항목 수.
+  static const _collapsedCount = 4;
+
+  /// 사용자가 펼친 섹션 키 집합.
+  final Set<String> _expandedSections = {};
 
   @override
   void initState() {
@@ -154,64 +155,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
-            // App bar
-            SliverAppBar(
-              floating: true,
-              backgroundColor: cs.scaffoldBackground,
-              title: Row(
-                children: [
-                  Container(
-                    width: AppSizes.headerIconBox,
-                    height: AppSizes.headerIconBox,
-                    decoration: BoxDecoration(
-                      gradient: AppColors.primaryGradient,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                    ),
-                    child: const Icon(Icons.explore, color: Colors.white, size: AppSizes.iconMd),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Discover',
-                    style: AppTextStyles.sectionHeader,
-                  ),
-                ],
-              ),
-              actions: [
-                Consumer<RecommendationProvider>(
-                  builder: (context, provider, _) {
-                    return IconButton(
-                      icon: Icon(
-                        Icons.refresh,
-                        color: cs.textSecondary,
+            // 헤더
+            SliverToBoxAdapter(
+              child: Consumer<RecommendationProvider>(
+                builder: (context, provider, _) {
+                  return ScreenHeader(
+                    title: '추천',
+                    subtitle: '보관함과 청취 기록을 바탕으로 골랐어요',
+                    actions: [
+                      IconButton(
+                        tooltip: '추천 새로고침',
+                        icon: Icon(Icons.refresh, color: cs.textSecondary),
+                        onPressed: provider.isLoading
+                            ? null
+                            : () {
+                                _expandedSections.clear();
+                                provider.loadSectioned(force: true);
+                              },
                       ),
-                      onPressed: provider.isLoading
-                          ? null
-                          : () => provider.loadSectioned(force: true),
-                    );
-                  },
-                ),
-              ],
-            ),
-
-            // Hero section
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  const SizedBox(height: AppSpacing.lg),
-                  GradientText(
-                    text: 'For You',
-                    style: AppTextStyles.heroTitle,
-                    gradient: AppColors.headingGradient,
-                  ).animate().fadeIn(duration: AppDurations.emphasis).slideY(begin: -0.2, end: 0),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Recommendations based on your downloads',
-                    style: AppTextStyles.subtitle.copyWith(color: cs.textSecondary),
-                  ).animate().fadeIn(duration: AppDurations.emphasis, delay: 100.ms),
-                  const SizedBox(height: AppSpacing.xxl),
-                ]),
-              ),
+                    ],
+                  );
+                },
+              ).animate().fadeIn(duration: AppDurations.normal),
             ),
 
             // 섹션별 추천 목록
@@ -248,164 +213,115 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   /// 섹션별 추천 목록 위젯 생성.
   Widget _buildSections(RecommendationProvider recProvider, AppColorScheme cs) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-      sliver: Selector2<DownloadProvider, PremiumProvider, (bool, String?, bool)>(
-        selector: (_, dp, pp) => (dp.status.isActive, dp.currentVideoId, pp.isPremium),
-        builder: (context, data, _) {
-          final (isActive, currentVideoId, isPremium) = data;
-          final children = <Widget>[];
+    final sections = <(String, String, List<Recommendation>)>[
+      ('forYou', '맞춤 추천', recProvider.forYouItems),
+      ('trending', '지금 뜨는 곡', recProvider.trendingItems),
+      ('similar', '비슷한 곡', recProvider.similarItems),
+    ].where((s) => s.$3.isNotEmpty).toList();
 
-          // For You 섹션
-          if (recProvider.forYouItems.isNotEmpty) {
-            children.add(_buildSectionHeader(
-              cs,
-              icon: Icons.auto_awesome,
-              title: 'For You',
-              count: recProvider.forYouItems.length,
-            ));
-            children.add(_buildSectionItems(
-              recProvider.forYouItems,
-              isPremium,
+    return Selector<DownloadProvider, (bool, String?)>(
+      selector: (_, dp) => (dp.status.isActive, dp.currentVideoId),
+      builder: (context, data, _) {
+        final (isActive, currentVideoId) = data;
+        final children = <Widget>[];
+        for (final (key, title, items) in sections) {
+          if (children.isNotEmpty) {
+            children.add(const SizedBox(height: AppSpacing.xl));
+          }
+          children.add(SectionHeader(
+            title: title,
+            meta: '${items.length}',
+          ));
+          children.add(Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+            child: _buildSectionItems(
+              key,
+              items,
               isActive,
               currentVideoId,
               recProvider,
-            ));
-          }
-
-          // Trending 섹션
-          if (recProvider.trendingItems.isNotEmpty) {
-            if (children.isNotEmpty) {
-              children.add(Divider(color: cs.divider, height: AppSpacing.xxxl));
-            }
-            children.add(_buildSectionHeader(
               cs,
-              icon: Icons.trending_up,
-              title: 'Trending',
-              count: recProvider.trendingItems.length,
-            ));
-            children.add(_buildSectionItems(
-              recProvider.trendingItems,
-              isPremium,
-              isActive,
-              currentVideoId,
-              recProvider,
-            ));
-          }
-
-          // Similar Songs 섹션
-          if (recProvider.similarItems.isNotEmpty) {
-            if (children.isNotEmpty) {
-              children.add(Divider(color: cs.divider, height: AppSpacing.xxxl));
-            }
-            children.add(_buildSectionHeader(
-              cs,
-              icon: Icons.queue_music,
-              title: 'Similar Songs',
-              count: recProvider.similarItems.length,
-            ));
-            children.add(_buildSectionItems(
-              recProvider.similarItems,
-              isPremium,
-              isActive,
-              currentVideoId,
-              recProvider,
-            ));
-          }
-
-          return SliverList(
-            delegate: SliverChildListDelegate(children),
-          );
-        },
-      ),
+            ),
+          ));
+        }
+        return SliverList(delegate: SliverChildListDelegate(children));
+      },
     );
   }
 
-  /// 섹션 헤더 위젯.
-  Widget _buildSectionHeader(
-    AppColorScheme cs, {
-    required IconData icon,
-    required String title,
-    required int count,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Row(
-        children: [
-          Icon(icon, color: cs.primary, size: AppSizes.iconMd),
-          const SizedBox(width: AppSpacing.sm),
-          Text(title, style: AppTextStyles.sectionHeader),
-          const SizedBox(width: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: cs.primarySurface,
-              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-            ),
-            child: Text(
-              '$count',
-              style: AppTextStyles.caption.copyWith(
-                color: cs.primaryLight,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 섹션별 아이템 목록 위젯 (프리미엄 게이팅 포함).
+  /// 섹션별 아이템 목록 위젯 (접기·펼치기 포함).
   Widget _buildSectionItems(
+    String sectionKey,
     List<Recommendation> items,
-    bool isPremium,
     bool isDownloadActive,
     String? currentVideoId,
     RecommendationProvider recProvider,
+    AppColorScheme cs,
   ) {
-    final visibleItems = isPremium ? items : items.take(_freeLimit).toList();
-    final hasMore = !isPremium && items.length > _freeLimit;
+    final isExpanded = _expandedSections.contains(sectionKey);
+    final canExpand = items.length > _collapsedCount;
+    final visibleItems =
+        isExpanded || !canExpand ? items : items.take(_collapsedCount).toList();
 
-    return Column(
-      children: [
-        for (int i = 0; i < visibleItems.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _buildCard(
-              visibleItems[i],
-              isDownloadActive,
-              currentVideoId,
-              recProvider,
-            ).animate().fadeIn(
-                  duration: AppDurations.normal,
-                  delay: Duration(
-                    milliseconds: (i * AppDurations.staggerMs)
-                        .clamp(0, AppDurations.staggerMaxLongMs),
-                  ),
-                ),
-          ),
-        if (hasMore)
-          PremiumGate(
-            featureLabel: '더 많은 추천 보기',
-            child: Column(
-              children: [
-                for (final rec in items.skip(_freeLimit).take(3))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: _buildCard(
-                      rec,
-                      isDownloadActive,
-                      currentVideoId,
-                      recProvider,
+    return AnimatedSize(
+      duration: AppDurations.normal,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: Column(
+        children: [
+          for (int i = 0; i < visibleItems.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _buildCard(
+                visibleItems[i],
+                isDownloadActive,
+                currentVideoId,
+                recProvider,
+              ).animate().fadeIn(
+                    duration: AppDurations.normal,
+                    delay: Duration(
+                      milliseconds: ((i % _collapsedCount) * AppDurations.staggerMs)
+                          .clamp(0, AppDurations.staggerMaxLongMs),
                     ),
                   ),
-              ],
             ),
-          ),
-      ],
+          if (canExpand)
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: () => setState(() {
+                  isExpanded
+                      ? _expandedSections.remove(sectionKey)
+                      : _expandedSections.add(sectionKey);
+                }),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(AppSizes.touchTarget),
+                  backgroundColor: cs.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    side: BorderSide(color: cs.border),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isExpanded
+                          ? '접기'
+                          : '${items.length - _collapsedCount}곡 더 보기',
+                      style: AppTextStyles.bodySmall,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Icon(
+                      isExpanded ? Icons.expand_less : Icons.expand_more,
+                      size: AppSizes.iconMd,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 

@@ -17,15 +17,17 @@ import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
-import 'add_to_playlist_sheet.dart';
 
 /// 하단 고정 미니 플레이어 위젯.
 ///
-/// 진행 바·썸네일·곡명·아티스트와 즐겨찾기·플레이리스트 추가·재생/일시정지 버튼 표시.
+/// 진행 바·썸네일·곡명·아티스트와 좋아요·재생/일시정지·다음 곡 버튼 표시.
 /// 탭 시 [FullPlayerScreen]으로 이동.
-/// [App]의 builder에서 글로벌로 표시되어 모든 화면에서 접근 가능.
+/// [MainShell]에서는 탭 바 위 플로팅 카드로, 푸시된 화면에서는 [App] 하단 바로 표시.
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key});
+  /// true 시 좌우 여백·라운드 모서리를 가진 플로팅 카드 형태로 표시.
+  final bool floating;
+
+  const MiniPlayer({super.key, this.floating = false});
 
   @override
   Widget build(BuildContext context) {
@@ -50,22 +52,41 @@ class MiniPlayer extends StatelessWidget {
           duration: AppDurations.normal,
           curve: Curves.easeInOut,
           child: Container(
-          decoration: BoxDecoration(
-            color: cs.surface,
-            border: Border(
-              top: BorderSide(color: cs.border, width: 1),
-            ),
-          ),
+          margin: floating
+              ? const EdgeInsets.fromLTRB(
+                  AppSpacing.sm, AppSpacing.xs, AppSpacing.sm, AppSpacing.xs)
+              : EdgeInsets.zero,
+          clipBehavior: floating ? Clip.antiAlias : Clip.none,
+          decoration: floating
+              ? BoxDecoration(
+                  color: cs.surfaceVariant,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                )
+              : BoxDecoration(
+                  color: cs.surface,
+                  border: Border(
+                    top: BorderSide(color: cs.border, width: 1),
+                  ),
+                ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            verticalDirection:
+                floating ? VerticalDirection.up : VerticalDirection.down,
             children: [
-              // 진행 바
+              // 진행 바 (플로팅 카드에서는 하단 가장자리)
               LinearProgressIndicator(
                 value: progress.clamp(0.0, 1.0),
                 minHeight: AppSpacing.xxs,
                 backgroundColor: cs.border,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  cs.primary,
+                  cs.primaryLight,
                 ),
               ),
               // 컨트롤 영역
@@ -145,24 +166,8 @@ class MiniPlayer extends StatelessWidget {
                           color: track.isFavorite
                               ? cs.error
                               : cs.textSecondary,
+                          tooltip: track.isFavorite ? '좋아요 취소' : '좋아요',
                           onPressed: () => history.toggleFavorite(track),
-                        ),
-                        // 플레이리스트에 추가
-                        _controlButton(
-                          context: context,
-                          icon: Icons.playlist_add,
-                          size: AppSizes.iconMl,
-                          color: cs.textSecondary,
-                          onPressed: () {
-                            final navContext =
-                                appNavigatorKey.currentState?.overlay?.context;
-                            if (navContext != null) {
-                              AddToPlaylistSheet.show(
-                                navContext,
-                                videoId: track.videoId,
-                              );
-                            }
-                          },
                         ),
                       ],
                       // 재생/일시정지
@@ -172,6 +177,7 @@ class MiniPlayer extends StatelessWidget {
                         child: IconButton(
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
+                          tooltip: player.isPlaying ? '일시정지' : '재생',
                           icon: AnimatedSwitcher(
                             duration: AppDurations.fast,
                             child: Icon(
@@ -191,6 +197,15 @@ class MiniPlayer extends StatelessWidget {
                               cs.textTertiary.withValues(alpha: 0.3),
                         ),
                       ),
+                      // 다음 곡
+                      _controlButton(
+                        context: context,
+                        icon: Icons.skip_next_rounded,
+                        size: AppSizes.iconXl,
+                        color: cs.textPrimary,
+                        tooltip: '다음 곡',
+                        onPressed: () => player.skipNext(),
+                      ),
                     ],
                   ),
                 ),
@@ -208,6 +223,7 @@ class MiniPlayer extends StatelessWidget {
     required IconData icon,
     required double size,
     required Color color,
+    String? tooltip,
     VoidCallback? onPressed,
   }) {
     final cs = AppColorScheme.of(context);
@@ -217,6 +233,7 @@ class MiniPlayer extends StatelessWidget {
       child: IconButton(
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),
+        tooltip: tooltip,
         icon: Icon(icon, size: size, color: color),
         onPressed: onPressed,
         disabledColor: cs.textTertiary.withValues(alpha: 0.3),

@@ -20,7 +20,9 @@ import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/download_history_tile.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/recent_play_horizontal_list.dart';
+import '../widgets/section_header.dart';
 import '../widgets/settings_bottom_sheet.dart';
+import 'recent_plays_screen.dart';
 import 'search_screen.dart';
 
 /// 앱의 메인 화면 — 최근 활동 허브.
@@ -126,14 +128,15 @@ class _HomeScreenState extends State<HomeScreen> {
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
               sliver: SliverToBoxAdapter(
-                child: Consumer<HistoryProvider>(
-                  builder: (context, history, _) {
+                child: Selector<HistoryProvider, int>(
+                  selector: (_, h) => h.recentCount,
+                  builder: (context, count, _) {
                     return Padding(
-                      padding:
-                          const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.sm),
-                      child: Text(
-                        'Recent Downloads (${history.recentCount})',
-                        style: AppTextStyles.sectionHeader,
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: SectionHeader(
+                        title: '최근 다운로드',
+                        meta: count > 0 ? '$count' : null,
+                        horizontalPadding: 0,
                       ),
                     );
                   },
@@ -164,11 +167,16 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.xxl, AppSpacing.md, AppSpacing.xxl, AppSpacing.sm),
-                child: Text(
-                  'Recently Played',
-                  style: AppTextStyles.sectionHeader,
+                padding: const EdgeInsets.only(
+                    top: AppSpacing.sm, bottom: AppSpacing.xs),
+                child: SectionHeader(
+                  title: '최근 재생',
+                  actionLabel: '모두 보기',
+                  onAction: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const RecentPlaysScreen()),
+                  ),
                 ),
               ),
               Selector<PlayerProvider, DownloadItem?>(
@@ -231,7 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       HapticFeedback.lightImpact();
                       context.read<PlayerProvider>().addToQueue(item);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Added to queue')),
+                        const SnackBar(content: Text('재생 대기열에 추가했어요')),
                       );
                     },
                     isFavorite: item.isFavorite,
