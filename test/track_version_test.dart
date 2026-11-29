@@ -38,6 +38,12 @@ void main() {
     expect(k('IU (아이유) _ Good Day _ MV', '1theK (원더케이)'), TrackVersionKind.mv);
   });
 
+  test('M2 채널·최초공개 무대와 밈 편곡 제외', () {
+    expect(k('[최초공개] A2O LITE - NEON', 'M2'), TrackVersionKind.live);
+    expect(k("A2O LITE 'NEON' but it's 8-bit"), TrackVersionKind.cover);
+    expect(k('Nothing But You - Official Audio'), TrackVersionKind.audio);
+  });
+
   test('음악방송 무대는 라이브', () {
     expect(k('[뮤뱅] 아이유 - 좋은날 20120831'), TrackVersionKind.live);
     expect(

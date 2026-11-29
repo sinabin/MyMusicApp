@@ -74,10 +74,11 @@ class _LyricsWidgetState extends State<LyricsWidget> {
             child: Column(
               children: [
                 Padding(
+                  // 싱크 가사 헤더와 같은 여백 — 확대 버튼 위치 일치
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.lg,
+                    AppSpacing.xs,
+                    AppSpacing.xs,
                     0,
                   ),
                   child: Row(
@@ -88,13 +89,17 @@ class _LyricsWidgetState extends State<LyricsWidget> {
                         color: cs.textTertiary,
                       ),
                       const SizedBox(width: AppSpacing.xs),
-                      Text(
-                        '일반 가사 · 이 곡은 싱크 정보가 없어요',
-                        style: AppTextStyles.caption.copyWith(
-                          color: cs.textTertiary,
+                      // 큰 글꼴에서도 버튼을 밀어내지 않도록 남은 폭 안에서 말줄임
+                      Expanded(
+                        child: Text(
+                          '일반 가사 · 이 곡은 싱크 정보가 없어요',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.caption.copyWith(
+                            color: cs.textTertiary,
+                          ),
                         ),
                       ),
-                      const Spacer(),
                       if (widget.onToggleExpand != null) _buildExpandButton(cs),
                     ],
                   ),
@@ -161,29 +166,45 @@ class _LyricsWidgetState extends State<LyricsWidget> {
         children: [
           Icon(Icons.graphic_eq, size: AppSizes.iconSm, color: cs.primaryLight),
           const SizedBox(width: AppSpacing.xs),
-          Text(
-            '싱크 가사',
-            style: AppTextStyles.caption.copyWith(
-              color: cs.primaryLight,
-              fontWeight: FontWeight.w600,
+          // 상태 표시 묶음은 남은 폭만 사용 (큰 글꼴에서 오른쪽 버튼 보호)
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    '싱크 가사',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption.copyWith(
+                      color: cs.primaryLight,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (hasOffset) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      _formatOffset(provider.offsetMs),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        color: cs.textTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+                if (provider.outputLatencyMs > 0) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Icon(
+                    Icons.bluetooth_audio,
+                    size: AppSizes.iconXs,
+                    color: cs.textTertiary,
+                  ),
+                ],
+              ],
             ),
           ),
-          if (hasOffset) ...[
-            const SizedBox(width: AppSpacing.sm),
-            Text(
-              _formatOffset(provider.offsetMs),
-              style: AppTextStyles.caption.copyWith(color: cs.textTertiary),
-            ),
-          ],
-          if (provider.outputLatencyMs > 0) ...[
-            const SizedBox(width: AppSpacing.sm),
-            Icon(
-              Icons.bluetooth_audio,
-              size: AppSizes.iconXs,
-              color: cs.textTertiary,
-            ),
-          ],
-          const Spacer(),
           IconButton(
             tooltip: _showAdjust ? '싱크 조정 닫기' : '싱크 조정',
             icon: Icon(

@@ -10,17 +10,17 @@ part 'lyrics_cache.g.dart';
 class LyricsCache extends HiveObject {
   /// 현재 캐시 스키마 버전.
   ///
-  /// 1: 싱크 가사 도입 이전 → 싱크 가사 확보를 위해 1회 재조회.
-  /// 2: 제목 정리 개선 이전 → "가사 없음" 항목만 1회 재조회.
-  static const int currentSchemaVersion = 3;
-
-  /// "가사 없음" 결과를 신뢰할 수 있는 최소 스키마 버전.
-  static const int notFoundTrustedSince = 3;
+  /// 1: 싱크 가사 도입 이전 → 1회 재조회.
+  /// 2~3: 제목 정리·싱크 가사 우선 선택 개선 이전 → 싱크 가사를 못 찾은 항목만 1회 재조회.
+  static const int currentSchemaVersion = 4;
 
   /// 재조회 없이 그대로 사용할 수 있는 캐시인지 여부.
+  ///
+  /// 이전 버전에서 싱크 가사를 확보한 항목은 그대로 사용하고,
+  /// "가사 없음"·"일반 가사만" 항목은 개선된 검색으로 다시 시도.
   bool get isUsable =>
-      schemaVersion >= notFoundTrustedSince ||
-      (schemaVersion >= 2 && !notFound);
+      schemaVersion >= currentSchemaVersion ||
+      (schemaVersion >= 2 && (syncedLyrics?.isNotEmpty ?? false));
 
   /// 조회 키 (videoId).
   @HiveField(0)

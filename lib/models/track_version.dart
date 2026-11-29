@@ -38,12 +38,15 @@ enum TrackVersionKind {
   static final _live = RegExp(
     r'\b(live|concert|fancam|stage|performance|festival|inkigayo|music bank|mcountdown)\b'
     r'|직캠|무대|콘서트|라이브|공연|축하공연|방송|음악중심|뮤직뱅크|인기가요|엠카'
-    r'|뮤뱅|음중|쇼챔|더쇼|음방|컴백|스케치북|comeback|music core|show champion|the show|sketchbook',
+    r'|뮤뱅|음중|쇼챔|더쇼|음방|컴백|스케치북|최초공개|comeback|music core|show champion|the show|sketchbook',
     caseSensitive: false,
   );
   static final _cover = RegExp(
     r'\b(cover|remix|sped ?up|slowed|nightcore|instrumental|karaoke|inst|1 ?hour|reaction|reacts?)\b'
-    r'|커버|리믹스|노래방|반주|리액션|반응',
+    r'|커버|리믹스|노래방|반주|리액션|반응'
+    // "'NEON' but it's 8-bit" 같은 밈 편곡 형식
+    // ("Nothing But You" 같은 실제 곡명과 겹치지 않도록 대상 단어를 제한)
+    r"|['’]\s*but\b|\bbut (it'?s|played|8-?bit|lofi)\b",
     caseSensitive: false,
   );
   static final _audio = RegExp(
@@ -61,7 +64,7 @@ enum TrackVersionKind {
 
   /// 방송사 채널. 업로드 영상 대부분이 무대 영상이라 라이브로 분류.
   static final _broadcaster = RegExp(
-    r'mnet|kbs|mbc|sbs|jtbc|tv-people|arirang|ebs',
+    r'mnet|kbs|mbc|sbs|jtbc|tv-people|arirang|ebs|^m2$',
     caseSensitive: false,
   );
 

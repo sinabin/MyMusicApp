@@ -72,6 +72,9 @@ class LyricsService {
 
   static const _headers = {'User-Agent': 'Tunestash/1.0'};
 
+  /// 싱크 가사 후보를 일반 가사 후보보다 우선하는 최대 점수 차.
+  static const double _syncedPreferenceMargin = 2;
+
   LyricsService({required LyricsDb db, http.Client? httpClient})
     : _db = db,
       _httpClient = httpClient ?? http.Client();
@@ -219,6 +222,15 @@ class LyricsService {
     final knownArtists = <String>{if (hasArtist) artistName};
     final separated = _separateArtistTitle(cleanedTitle);
 
+    // 일반 가사만 있는 결과는 보류하고 싱크 가사를 계속 탐색. 끝까지 없으면 보류분 반환.
+    Map<String, dynamic>? plainFallback;
+    bool accept(Map<String, dynamic>? record) {
+      if (record == null) return false;
+      if (_hasSynced(record)) return true;
+      plainFallback ??= record;
+      return false;
+    }
+
     // 0차: 길이 기반 정확 매칭 (같은 곡의 MV·음원·리믹스 버전 구분)
     if (duration != null && duration > Duration.zero) {
       final pairs = <(String, String)>{
@@ -228,7 +240,7 @@ class LyricsService {
       };
       for (final (title, artist) in pairs) {
         final exact = await _getExact(title, artist, duration);
-        if (exact != null) return exact;
+        if (accept(exact)) return exact;
       }
     }
 
@@ -239,7 +251,7 @@ class LyricsService {
       knownArtists: knownArtists,
       duration: duration,
     );
-    if (result != null) return result;
+    if (accept(result)) return result;
 
     // 2차: "아티스트 - 제목" 패턴 분리 후 검색
     if (separated != null) {
@@ -253,7 +265,7 @@ class LyricsService {
         knownArtists: knownArtists,
         duration: duration,
       );
-      if (result != null) return result;
+      if (accept(result)) return result;
 
       // 분리된 제목 + 분리된 아티스트
       if (extractedArtist != artistName) {
@@ -263,7 +275,7 @@ class LyricsService {
           knownArtists: knownArtists,
           duration: duration,
         );
-        if (result != null) return result;
+        if (accept(result)) return result;
       }
     }
 
@@ -275,7 +287,7 @@ class LyricsService {
         knownArtists: knownArtists,
         duration: duration,
       );
-      if (result != null) return result;
+      if (accept(result)) return result;
     }
 
     // 4차: 괄호 내용 전부 제거 후 검색
@@ -289,11 +301,15 @@ class LyricsService {
         knownArtists: knownArtists,
         duration: duration,
       );
-      if (result != null) return result;
+      if (accept(result)) return result;
     }
 
-    return null;
+    return plainFallback;
   }
+
+  /// [record]가 싱크 가사를 포함하는지 여부.
+  static bool _hasSynced(Map<String, dynamic> record) =>
+      (record['syncedLyrics'] as String?)?.isNotEmpty == true;
 
   /// LRCLIB API 단건 검색.
   ///
@@ -346,6 +362,8 @@ class LyricsService {
   ) {
     Map<String, dynamic>? best;
     double bestScore = -1;
+    Map<String, dynamic>? bestSynced;
+    double bestSyncedScore = -1;
     final hasArtistHint = knownArtists.isNotEmpty;
 
     for (final result in results) {
@@ -395,6 +413,18 @@ class LyricsService {
         bestScore = score;
         best = Map<String, dynamic>.from(result as Map);
       }
+      if (hasSynced && score > bestSyncedScore) {
+        bestSyncedScore = score;
+        bestSynced = Map<String, dynamic>.from(result as Map);
+      }
+    }
+
+    // 아티스트 표기 차이("A2O, A2O LITE" vs "A2O") 정도의 근소한 점수 차라면
+    // 일반 가사보다 싱크 가사 후보 선택
+    if (bestSynced != null &&
+        bestSyncedScore >= 0 &&
+        bestSyncedScore >= bestScore - _syncedPreferenceMargin) {
+      return bestSynced;
     }
 
     // 최소 점수 미달 시 null (엉뚱한 가사 방지)
