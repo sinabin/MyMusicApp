@@ -59,6 +59,9 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  assets:
+    # 홈 헤더 로고(AppLogo)용 앱 아이콘
+    - assets/icon/icon.png
 
 # 앱 아이콘(헤일로). 입력 이미지는 tool/render_app_icon.mjs로 생성한 assets/icon/*.png.
 # 갱신: node tool/render_app_icon.mjs && dart run flutter_launcher_icons

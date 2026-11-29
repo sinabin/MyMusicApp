@@ -10,13 +10,11 @@ import '../providers/playback_history_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/settings_provider.dart';
 import '../theme/app_color_scheme.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_durations.dart';
-import '../theme/app_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../theme/app_theme.dart';
 import '../widgets/add_to_playlist_sheet.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/download_history_tile.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/recent_play_horizontal_list.dart';
@@ -83,18 +81,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     AppSpacing.lg, AppSpacing.sm, AppSpacing.sm, 0),
                 child: Row(
                   children: [
-                    Container(
-                      width: AppSizes.headerIconBox,
-                      height: AppSizes.headerIconBox,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.primaryGradient,
-                        borderRadius:
-                            BorderRadius.circular(AppTheme.radiusSm),
-                      ),
-                      child: const Icon(Icons.music_note,
-                          color: Colors.white, size: AppSizes.iconMd),
-                    ),
-                    const SizedBox(width: 10),
+                    const AppLogo(size: 36),
+                    const SizedBox(width: AppSpacing.md),
                     Text(
                       'Tunestash',
                       style: AppTextStyles.sectionHeader,
